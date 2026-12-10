@@ -159,42 +159,6 @@ function LoginForm() {
           </div>
         )}
 
-        <div
-          style={{
-            backgroundColor: "#f8f9fa",
-            border: "1px solid #e5e7eb",
-            padding: "10px 14px",
-            marginBottom: 20,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            gap: 10,
-          }}
-        >
-          <div style={{ fontSize: "0.78rem", color: "#4b5563" }}>
-            <span style={{ fontWeight: 700, color: "#111827" }}>Demo Agent Account:</span> agent@example.com (pw: 12345678)
-          </div>
-          <button
-            type="button"
-            onClick={() => {
-              setEmail("agent@example.com");
-              setPassword("12345678");
-            }}
-            style={{
-              padding: "5px 10px",
-              backgroundColor: "#000000",
-              color: "#ffffff",
-              fontSize: "0.74rem",
-              fontWeight: 700,
-              border: "none",
-              cursor: "pointer",
-              whiteSpace: "nowrap",
-            }}
-          >
-            Auto-Fill
-          </button>
-        </div>
-
         <form onSubmit={handleSubmit}>
           <div className={styles.formGroup}>
             <label className={styles.formLabel}>Email Address</label>

@@ -329,11 +329,16 @@ export function AdminWorkstation({ role, activeTab }: AdminWorkstationProps) {
   // Create Staff Admin User
   const handleCreateStaffUser = async (e: React.FormEvent) => {
     e.preventDefault();
+    const password = newUser.password.trim();
+    if (password.length < 8) {
+      showToast("Initial password must be at least 8 characters.", "error");
+      return;
+    }
     try {
       const res = await adminManagementApi.createAdminUser({
         fullName: newUser.fullName.trim(),
         email: newUser.email.trim(),
-        password: newUser.password.trim() || undefined,
+        password,
         role: newUser.role,
       });
       if (res.ok) {

@@ -92,9 +92,7 @@ export const adminUserCreateSchema = z
     password: z
       .string()
       .min(8, "Password must be at least 8 characters")
-      .max(128, "Password must not exceed 128 characters")
-      .optional()
-      .default("SolaAdmin2026!"),
+      .max(128, "Password must not exceed 128 characters"),
     role: z.enum(["admin", "finance_admin"]),
   });
 
