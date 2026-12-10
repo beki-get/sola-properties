@@ -79,7 +79,7 @@ export function AdminWorkstation({ role, activeTab }: AdminWorkstationProps) {
   const [createAgreementModal, setCreateAgreementModal] = useState(false);
   const [newAgreement, setNewAgreement] = useState({
     sellerId: "",
-    rate: 0.03,
+    rate: 3,
     terms: "Standard institutional broker commission schedule.",
   });
 
@@ -108,6 +108,24 @@ export function AdminWorkstation({ role, activeTab }: AdminWorkstationProps) {
   // 7. Audit Logs
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
   const [auditLoading, setAuditLoading] = useState(false);
+
+  // Moderation & Dispute Modals
+  const [rejectModal, setRejectModal] = useState<{
+    kind: "property" | "tx";
+    id: string;
+    title: string;
+  } | null>(null);
+  const [rejectReasonText, setRejectReasonText] = useState("");
+  const [rejectSubmitting, setRejectSubmitting] = useState(false);
+  const [resolveIssueModal, setResolveIssueModal] = useState<{
+    id: string;
+    label: string;
+  } | null>(null);
+  const [resolveIssueStatus, setResolveIssueStatus] = useState<
+    "under_review" | "resolved" | "dismissed"
+  >("resolved");
+  const [resolveIssueNote, setResolveIssueNote] = useState("");
+  const [resolveIssueSubmitting, setResolveIssueSubmitting] = useState(false);
 
   // 8. Executive Reports
   const [report, setReport] = useState<AdminReport | FinanceAdminReport | null>(null);
@@ -145,7 +163,7 @@ export function AdminWorkstation({ role, activeTab }: AdminWorkstationProps) {
         .getPendingProperties()
         .then((res) => {
           if (res.ok && res.data) {
-            setPendingProps(res.data.properties || res.data.data || []);
+            setPendingProps(res.data.items || res.data.properties || res.data.data || []);
           }
         })
         .finally(() => setPendingPropsLoading(false));
@@ -157,10 +175,14 @@ export function AdminWorkstation({ role, activeTab }: AdminWorkstationProps) {
       ])
         .then(([refRes, issueRes]) => {
           if (refRes?.ok && refRes?.data) {
-            setAdminReferrals(refRes.data.referrals || refRes.data.data || []);
+            setAdminReferrals(
+              refRes.data.items || refRes.data.referrals || refRes.data.data || []
+            );
           }
           if (issueRes?.ok && issueRes?.data) {
-            setAdminIssues(issueRes.data.issues || issueRes.data.data || []);
+            setAdminIssues(
+              issueRes.data.items || issueRes.data.issues || issueRes.data.data || []
+            );
           }
         })
         .finally(() => setRefLoading(false));
@@ -170,7 +192,7 @@ export function AdminWorkstation({ role, activeTab }: AdminWorkstationProps) {
         .list()
         .then((txRes) => {
           if (txRes.ok && txRes.data) {
-            setAdminTxs(txRes.data.transactions || txRes.data.data || []);
+            setAdminTxs(txRes.data.items || txRes.data.transactions || txRes.data.data || []);
           }
         })
         .finally(() => setTxLoading(false));
@@ -182,10 +204,16 @@ export function AdminWorkstation({ role, activeTab }: AdminWorkstationProps) {
       ])
         .then(([agrRes, comRes]) => {
           if (agrRes.ok && agrRes.data) {
-            setAgreements(agrRes.data.agreements || agrRes.data.data || []);
+            const list = agrRes.data.agreements || agrRes.data.data || [];
+            const def = agrRes.data.defaultAgreement;
+            setAgreements(
+              def && !list.some((item: any) => item.id === def.id) ? [def, ...list] : list
+            );
           }
           if (comRes.ok && comRes.data) {
-            setCommissions(comRes.data.commissions || comRes.data.data || []);
+            setCommissions(
+              comRes.data.data || comRes.data.items || comRes.data.commissions || []
+            );
           }
         })
         .finally(() => setCommLoading(false));
@@ -199,13 +227,13 @@ export function AdminWorkstation({ role, activeTab }: AdminWorkstationProps) {
         })
         .then((res) => {
           if (res.ok && res.data) {
-            setUsers(res.data.users || res.data.data || []);
+            setUsers(res.data.items || res.data.users || res.data.data || []);
           }
         })
         .catch(() => {})
         .finally(() => setUserLoading(false));
     } else if (activeTab === "admin-taxonomy") {
-      Promise.all([propertyApi.getCategories(), propertyApi.getLocations()]).then(
+      Promise.all([propertyApi.getCategories(true), propertyApi.getLocations(true)]).then(
         ([cRes, lRes]) => {
           if (cRes.ok && cRes.data) {
             setCategories(cRes.data.categories || cRes.data.data || []);
@@ -221,7 +249,7 @@ export function AdminWorkstation({ role, activeTab }: AdminWorkstationProps) {
         .getAuditLogs()
         .then((res) => {
           if (res.ok && res.data) {
-            setAuditLogs(res.data.logs || res.data.data || []);
+            setAuditLogs(res.data.items || res.data.logs || res.data.data || []);
           }
         })
         .finally(() => setAuditLoading(false));
@@ -244,38 +272,52 @@ export function AdminWorkstation({ role, activeTab }: AdminWorkstationProps) {
   // Decide Property
   const handleDecideProperty = async (
     propId: string,
-    decision: "approved" | "rejected"
+    decision: "approved" | "rejected",
+    rejectionReason?: string
   ) => {
     try {
-      const res = await adminManagementApi.decideProperty(propId, { decision });
+      const res = await adminManagementApi.decideProperty(propId, {
+        decision,
+        rejection_reason: decision === "rejected" ? rejectionReason?.trim() : undefined,
+      });
       if (res.ok) {
         setPendingProps((prev) => prev.filter((p) => p.id !== propId));
         setFeedback({ ok: true, msg: `Property listing ${decision} successfully.` });
+        return true;
       } else {
         setFeedback({ ok: false, msg: res.message || "Action failed." });
+        return false;
       }
     } catch (err: any) {
       setFeedback({ ok: false, msg: err.message || "Network error." });
+      return false;
     }
   };
 
   // Decide Transaction
   const handleDecideTx = async (
     txId: string,
-    decision: "verified" | "rejected"
+    decision: "verified" | "rejected",
+    reason?: string
   ) => {
     try {
-      const res = await transactionApi.decide(txId, { decision });
+      const res = await transactionApi.decide(txId, {
+        decision,
+        reason: decision === "rejected" ? reason?.trim() : undefined,
+      });
       if (res.ok) {
         setAdminTxs((prev) =>
           prev.map((t) => (t.id === txId ? { ...t, status: decision } : t))
         );
         setFeedback({ ok: true, msg: `Transaction closing ${decision}.` });
+        return true;
       } else {
         setFeedback({ ok: false, msg: res.message || "Action failed." });
+        return false;
       }
     } catch (err: any) {
       setFeedback({ ok: false, msg: err.message || "Network error." });
+      return false;
     }
   };
 
@@ -387,29 +429,35 @@ export function AdminWorkstation({ role, activeTab }: AdminWorkstationProps) {
       const res = await adminManagementApi.createLocation({
         name: newLocName.trim(),
         sub_city: newLocSubCity.trim() || undefined,
-        city: "Addis Ababa",
       });
       if (res.ok) {
         setNewLocName("");
         setNewLocSubCity("");
         setFeedback({ ok: true, msg: "Location created!" });
-        const lRes = await propertyApi.getLocations();
+        const lRes = await propertyApi.getLocations(true);
         if (lRes.ok && lRes.data) {
           setLocations(lRes.data.locations || lRes.data.data || []);
         }
+      } else {
+        setFeedback({ ok: false, msg: res.message || "Failed to create location." });
       }
-    } catch {
-      // ignore
+    } catch (err: any) {
+      setFeedback({ ok: false, msg: err.message || "Failed to create location." });
     }
   };
 
   // Commission Agreement Create
   const handleCreateAgreement = async (e: React.FormEvent) => {
     e.preventDefault();
+    const ratePct = Number(newAgreement.rate);
+    if (!Number.isFinite(ratePct) || ratePct <= 0 || ratePct > 100) {
+      setFeedback({ ok: false, msg: "Commission percentage must be between 0.1 and 100." });
+      return;
+    }
     try {
       const res = await commissionApi.createAgreement({
-        sellerId: newAgreement.sellerId || undefined,
-        commissionRatePct: Number(newAgreement.rate),
+        sellerId: newAgreement.sellerId?.trim() || undefined,
+        commissionRatePct: ratePct,
         platformSharePct: 20,
       });
       if (res.ok) {
@@ -417,11 +465,17 @@ export function AdminWorkstation({ role, activeTab }: AdminWorkstationProps) {
         setFeedback({ ok: true, msg: "Commission agreement recorded!" });
         const agrRes = await commissionApi.getAgreements();
         if (agrRes.ok && agrRes.data) {
-          setAgreements(agrRes.data.agreements || agrRes.data.data || []);
+          const list = agrRes.data.agreements || agrRes.data.data || [];
+          const def = agrRes.data.defaultAgreement;
+          setAgreements(
+            def && !list.some((item: any) => item.id === def.id) ? [def, ...list] : list
+          );
         }
+      } else {
+        setFeedback({ ok: false, msg: res.message || "Failed to create commission agreement." });
       }
-    } catch {
-      // ignore
+    } catch (err: any) {
+      setFeedback({ ok: false, msg: err.message || "Failed to create commission agreement." });
     }
   };
 
@@ -541,7 +595,14 @@ export function AdminWorkstation({ role, activeTab }: AdminWorkstationProps) {
                             </button>
                             <button
                               type="button"
-                              onClick={() => handleDecideProperty(p.id, "rejected")}
+                              onClick={() => {
+                                setRejectReasonText("");
+                                setRejectModal({
+                                  kind: "property",
+                                  id: p.id,
+                                  title: p.title || p.id.slice(0, 8),
+                                });
+                              }}
                               className={styles.actionBtnDanger}
                             >
                               Reject
@@ -606,7 +667,12 @@ export function AdminWorkstation({ role, activeTab }: AdminWorkstationProps) {
                         </td>
                         <td className={styles.tableTd}>{r.seller_name || "Assigned Broker"}</td>
                         <td className={styles.tableTd}>
-                          {r.property?.title || r.property_title || r.property_id.slice(0, 8)}
+                          <a
+                            href={`/dashboard/referrals/${r.id}`}
+                            style={{ fontWeight: 700, color: "#0b0b0b", textDecoration: "underline" }}
+                          >
+                            {r.property?.title || r.property_title || r.property_id.slice(0, 8)}
+                          </a>
                         </td>
                         <td className={styles.tableTd}>
                           <span className={`${styles.badge} ${styles.badgePending}`}>
@@ -662,26 +728,21 @@ export function AdminWorkstation({ role, activeTab }: AdminWorkstationProps) {
                           </span>
                         </td>
                         <td className={styles.tableTd}>
-                          {iss.status !== "resolved" && (
+                          {iss.status !== "resolved" && iss.status !== "dismissed" && (
                             <button
                               type="button"
-                              onClick={() =>
-                                referralApi
-                                  .resolveIssue(iss.id, {
-                                    resolution_note: "Arbitrated by platform compliance officer.",
-                                  })
-                                  .then(() => {
-                                    setAdminIssues((prev) =>
-                                      prev.map((i) =>
-                                        i.id === iss.id ? { ...i, status: "resolved" } : i
-                                      )
-                                    );
-                                  })
-                              }
+                              onClick={() => {
+                                setResolveIssueStatus("resolved");
+                                setResolveIssueNote("");
+                                setResolveIssueModal({
+                                  id: iss.id,
+                                  label: iss.subject || iss.issue_type || iss.property_title || iss.id.slice(0, 8),
+                                });
+                              }}
                               className={styles.actionBtnPrimary}
                               style={{ padding: "4px 8px", fontSize: "0.7rem" }}
                             >
-                              Resolve
+                              Resolve Issue
                             </button>
                           )}
                         </td>
@@ -735,7 +796,12 @@ export function AdminWorkstation({ role, activeTab }: AdminWorkstationProps) {
                     {adminTxsPagination.pagedItems.map((t) => (
                       <tr key={t.id} className={styles.tableRow}>
                         <td className={styles.tableTd}>
-                          <strong>{t.property_title || t.property_id}</strong>
+                          <a
+                            href={`/dashboard/transactions/${t.id}`}
+                            style={{ fontWeight: 700, color: "#0b0b0b", textDecoration: "underline" }}
+                          >
+                            {t.property_title || t.property_id}
+                          </a>
                         </td>
                         <td className={styles.tableTd}>
                           <strong>{Number(t.sale_amount).toLocaleString()} ETB</strong>
@@ -757,25 +823,41 @@ export function AdminWorkstation({ role, activeTab }: AdminWorkstationProps) {
                           </span>
                         </td>
                         <td className={styles.tableTd}>
-                          {t.status === "submitted" && (
-                            <div style={{ display: "flex", gap: 6 }}>
-                              <button
-                                type="button"
-                                onClick={() => handleDecideTx(t.id, "verified")}
-                                className={styles.actionBtnPrimary}
-                                style={{ padding: "4px 8px", fontSize: "0.7rem" }}
-                              >
-                                Verify & Settle
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleDecideTx(t.id, "rejected")}
-                                className={styles.actionBtnDanger}
-                              >
-                                Reject
-                              </button>
-                            </div>
-                          )}
+                          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                            {t.status === "submitted" && (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => handleDecideTx(t.id, "verified")}
+                                  className={styles.actionBtnPrimary}
+                                  style={{ padding: "4px 8px", fontSize: "0.7rem" }}
+                                >
+                                  Verify & Settle
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setRejectReasonText("");
+                                    setRejectModal({
+                                      kind: "tx",
+                                      id: t.id,
+                                      title: t.property_title || t.id.slice(0, 8),
+                                    });
+                                  }}
+                                  className={styles.actionBtnDanger}
+                                >
+                                  Reject
+                                </button>
+                              </>
+                            )}
+                            <a
+                              href={`/dashboard/transactions/${t.id}`}
+                              className={styles.actionBtnSecondary}
+                              style={{ padding: "4px 8px", fontSize: "0.7rem", textDecoration: "none" }}
+                            >
+                              Inspect
+                            </a>
+                          </div>
                         </td>
                       </tr>
                     ))}
@@ -841,7 +923,7 @@ export function AdminWorkstation({ role, activeTab }: AdminWorkstationProps) {
                         </td>
                         <td className={styles.tableTd}>{a.seller_name || "Platform Standard"}</td>
                         <td className={styles.tableTd}>
-                          <strong>{(Number(a.commission_rate_pct) * 100).toFixed(1)}%</strong>
+                          <strong>{Number(a.commission_rate_pct).toFixed(2)}%</strong>
                         </td>
                         <td className={styles.tableTd}>
                           <span className={`${styles.badge} ${styles.badgeActive}`}>Active</span>
@@ -881,12 +963,23 @@ export function AdminWorkstation({ role, activeTab }: AdminWorkstationProps) {
                     </tr>
                   </thead>
                   <tbody>
-                    {commissionsPagination.pagedItems.map((c) => (
+                    {commissionsPagination.pagedItems.map((c: any) => (
                       <tr key={c.id} className={styles.tableRow}>
-                        <td className={styles.tableTd}>{c.id.slice(0, 8)}</td>
-                        <td className={styles.tableTd}>{Number(c.sale_amount).toLocaleString()} ETB</td>
                         <td className={styles.tableTd}>
-                          <strong>{Number(c.total_commission).toLocaleString()} ETB</strong>
+                          <a
+                            href={`/dashboard/commissions/${c.id}`}
+                            style={{ fontWeight: 700, color: "#0b0b0b", textDecoration: "underline" }}
+                          >
+                            {c.id.slice(0, 8)}
+                          </a>
+                        </td>
+                        <td className={styles.tableTd}>
+                          {Number(c.saleAmount ?? c.sale_amount ?? 0).toLocaleString()} ETB
+                        </td>
+                        <td className={styles.tableTd}>
+                          <strong>
+                            {Number(c.totalCommission ?? c.total_commission ?? 0).toLocaleString()} ETB
+                          </strong>
                         </td>
                         <td className={styles.tableTd}>
                           <span
@@ -902,24 +995,38 @@ export function AdminWorkstation({ role, activeTab }: AdminWorkstationProps) {
                           </span>
                         </td>
                         <td className={styles.tableTd}>
-                          {c.status === "pending" && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                commissionApi.approveCommission(c.id).then(() => {
-                                  setCommissions((prev) =>
-                                    prev.map((item) =>
-                                      item.id === c.id ? { ...item, status: "approved" } : item
-                                    )
-                                  );
-                                })
-                              }
-                              className={styles.actionBtnPrimary}
-                              style={{ padding: "4px 8px", fontSize: "0.7rem" }}
+                          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                            {c.status === "pending" && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  commissionApi.approveCommission(c.id).then((res) => {
+                                    if (!res.ok) {
+                                      setFeedback({ ok: false, msg: res.message || "Could not approve commission." });
+                                      return;
+                                    }
+                                    setCommissions((prev) =>
+                                      prev.map((item) =>
+                                        item.id === c.id ? { ...item, status: "approved" } : item
+                                      )
+                                    );
+                                    setFeedback({ ok: true, msg: "Commission approved." });
+                                  })
+                                }
+                                className={styles.actionBtnPrimary}
+                                style={{ padding: "4px 8px", fontSize: "0.7rem" }}
+                              >
+                                Approve
+                              </button>
+                            )}
+                            <a
+                              href={`/dashboard/commissions/${c.id}`}
+                              className={styles.actionBtnSecondary}
+                              style={{ padding: "4px 8px", fontSize: "0.7rem", textDecoration: "none" }}
                             >
-                              Approve
-                            </button>
-                          )}
+                              Statement
+                            </a>
+                          </div>
                         </td>
                       </tr>
                     ))}
@@ -953,12 +1060,12 @@ export function AdminWorkstation({ role, activeTab }: AdminWorkstationProps) {
 
                 <form onSubmit={handleCreateAgreement}>
                   <div className={styles.formField}>
-                    <label className={styles.formLabel}>Commission Rate (Decimal, e.g. 0.03 = 3%)</label>
+                    <label className={styles.formLabel}>Commission Rate (% e.g. 3 for 3%)</label>
                     <input
                       type="number"
-                      step="0.005"
-                      min={0.01}
-                      max={0.2}
+                      step="0.1"
+                      min={0.1}
+                      max={100}
                       required
                       className={styles.formInput}
                       value={newAgreement.rate}
@@ -1429,13 +1536,19 @@ export function AdminWorkstation({ role, activeTab }: AdminWorkstationProps) {
                         {(report as AdminReport)?.properties?.total ?? (report as AdminReport)?.total_properties ?? 0}
                       </span>
                       <span className={styles.kpiSubtext}>
-                        {(report as AdminReport)?.properties?.byStatus?.approved ?? 0} approved active
+                        {(report as AdminReport)?.properties?.byStatus?.active ??
+                          (report as AdminReport)?.properties?.byStatus?.approved ??
+                          0}{" "}
+                        approved active
                       </span>
                     </div>
                     <div className={styles.kpiCard}>
                       <span className={styles.kpiLabel}>Pending Review Queue</span>
                       <span className={styles.kpiValue}>
-                        {(report as AdminReport)?.properties?.byStatus?.pending ?? (report as AdminReport)?.pending_properties ?? 0}
+                        {(report as AdminReport)?.properties?.byStatus?.pending_approval ??
+                          (report as AdminReport)?.properties?.byStatus?.pending ??
+                          (report as AdminReport)?.pending_properties ??
+                          0}
                       </span>
                       <span className={styles.kpiSubtext}>Listings awaiting audit</span>
                     </div>
@@ -1502,6 +1615,171 @@ export function AdminWorkstation({ role, activeTab }: AdminWorkstationProps) {
               </div>
             </div>
           )}
+        </div>
+      )}
+      {/* REJECTION REASON MODAL (PROPERTY / TRANSACTION) */}
+      {rejectModal && (
+        <div className={styles.modalOverlay}>
+          <div className={styles.modalBox}>
+            <button
+              type="button"
+              className={styles.modalCloseBtn}
+              onClick={() => setRejectModal(null)}
+            >
+              <X size={20} />
+            </button>
+            <h3 className={styles.modalTitle}>
+              {rejectModal.kind === "property" ? "Reject Listing" : "Reject Closing"}
+            </h3>
+            <p className={styles.modalDesc}>
+              Provide a clear reason for declining <strong>{rejectModal.title}</strong>.
+            </p>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (rejectReasonText.trim().length < 5) {
+                  setFeedback({
+                    ok: false,
+                    msg: "Please provide a reason of at least 5 characters.",
+                  });
+                  return;
+                }
+                setRejectSubmitting(true);
+                const ok =
+                  rejectModal.kind === "property"
+                    ? await handleDecideProperty(rejectModal.id, "rejected", rejectReasonText)
+                    : await handleDecideTx(rejectModal.id, "rejected", rejectReasonText);
+                setRejectSubmitting(false);
+                if (ok) {
+                  setRejectModal(null);
+                  setRejectReasonText("");
+                }
+              }}
+            >
+              <div className={styles.formField}>
+                <label className={styles.formLabel}>Reason</label>
+                <textarea
+                  rows={3}
+                  required
+                  minLength={5}
+                  className={styles.formTextarea}
+                  placeholder="Explain what needs to be fixed..."
+                  value={rejectReasonText}
+                  onChange={(e) => setRejectReasonText(e.target.value)}
+                />
+              </div>
+              <div style={{ display: "flex", gap: 10 }}>
+                <button
+                  type="button"
+                  onClick={() => setRejectModal(null)}
+                  className={styles.actionBtnSecondary}
+                  style={{ flex: 1, justifyContent: "center" }}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={rejectSubmitting}
+                  className={styles.actionBtnDanger}
+                  style={{ flex: 1, justifyContent: "center", padding: "10px 16px" }}
+                >
+                  {rejectSubmitting ? "Submitting..." : "Confirm Rejection"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* RESOLVE REFERRAL ISSUE MODAL */}
+      {resolveIssueModal && (
+        <div className={styles.modalOverlay}>
+          <div className={styles.modalBox}>
+            <button
+              type="button"
+              className={styles.modalCloseBtn}
+              onClick={() => setResolveIssueModal(null)}
+            >
+              <X size={20} />
+            </button>
+            <h3 className={styles.modalTitle}>Update Reported Issue</h3>
+            <p className={styles.modalDesc}>
+              Issue: <strong>{resolveIssueModal.label}</strong>
+            </p>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!resolveIssueNote.trim()) {
+                  setFeedback({ ok: false, msg: "Please enter a clear resolution note." });
+                  return;
+                }
+                setResolveIssueSubmitting(true);
+                const res = await referralApi.resolveIssue(resolveIssueModal.id, {
+                  status: resolveIssueStatus,
+                  resolution_note: resolveIssueNote.trim(),
+                });
+                setResolveIssueSubmitting(false);
+                if (res.ok) {
+                  setAdminIssues((prev) =>
+                    prev.map((i) =>
+                      i.id === resolveIssueModal.id
+                        ? { ...i, status: resolveIssueStatus, resolution_note: resolveIssueNote.trim() }
+                        : i
+                    )
+                  );
+                  setFeedback({
+                    ok: true,
+                    msg: `Issue updated to ${resolveIssueStatus.replace(/_/g, " ")}.`,
+                  });
+                  setResolveIssueModal(null);
+                } else {
+                  setFeedback({ ok: false, msg: res.message || "Could not update issue." });
+                }
+              }}
+            >
+              <div className={styles.formField}>
+                <label className={styles.formLabel}>New Status</label>
+                <select
+                  className={styles.formSelect}
+                  value={resolveIssueStatus}
+                  onChange={(e) => setResolveIssueStatus(e.target.value as any)}
+                >
+                  <option value="resolved">Resolved</option>
+                  <option value="under_review">Under Review</option>
+                  <option value="dismissed">Dismissed</option>
+                </select>
+              </div>
+              <div className={styles.formField}>
+                <label className={styles.formLabel}>Resolution Notes</label>
+                <textarea
+                  rows={3}
+                  required
+                  className={styles.formTextarea}
+                  placeholder="Describe the decision made for both sides..."
+                  value={resolveIssueNote}
+                  onChange={(e) => setResolveIssueNote(e.target.value)}
+                />
+              </div>
+              <div style={{ display: "flex", gap: 10 }}>
+                <button
+                  type="button"
+                  onClick={() => setResolveIssueModal(null)}
+                  className={styles.actionBtnSecondary}
+                  style={{ flex: 1, justifyContent: "center" }}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={resolveIssueSubmitting}
+                  className={styles.actionBtnPrimary}
+                  style={{ flex: 1, justifyContent: "center" }}
+                >
+                  {resolveIssueSubmitting ? "Saving..." : "Save Decision"}
+                </button>
+              </div>
+            </form>
+          </div>
         </div>
       )}
     </div>

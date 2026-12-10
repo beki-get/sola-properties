@@ -64,6 +64,8 @@ export interface BuyerProfile {
 export interface BuyerPreferencesInput {
   budget_min?: number | null;
   budget_max?: number | null;
+  category_ids?: string[] | null;
+  location_ids?: string[] | null;
   property_types?: (
     | "apartment"
     | "house"
@@ -120,6 +122,11 @@ export interface Project {
   location: string;
   description?: string | null;
   status: "active" | "inactive";
+  developer_name?: string;
+  company_name?: string | null;
+  active_properties_count?: number;
+  website_url?: string | null;
+  company_description?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -161,16 +168,30 @@ export interface VerificationDocument {
 export interface VerificationSubmission {
   id: string;
   userId?: string;
-  legalName: string;
-  registrationNumber: string;
-  businessName?: string;
-  businessAddress: string;
-  contactPhone: string;
-  notes?: string;
+  user_id?: string;
+  applicant_role?: string;
+  applicant_full_name?: string;
+  applicant_email?: string;
+  account_status?: string;
+  legalName?: string;
+  legal_name?: string;
+  registrationNumber?: string;
+  registration_number?: string;
+  businessName?: string | null;
+  business_name?: string | null;
+  businessAddress?: string;
+  business_address?: string;
+  contactPhone?: string;
+  contact_phone?: string;
+  notes?: string | null;
   status: "pending" | "approved" | "rejected";
   reviewedAt?: string | null;
+  reviewed_at?: string | null;
   reviewRemarks?: string | null;
+  rejection_reason?: string | null;
   createdAt?: string;
+  created_at?: string;
+  submitted_at?: string;
   documents?: VerificationDocument[];
 }
 
@@ -586,6 +607,51 @@ export const developerApi = {
         body: JSON.stringify(payload),
       }
     ),
+
+  getProjectProperties: (
+    projectId: string,
+    params?: { page?: number; limit?: number; status?: string }
+  ) => {
+    const query = new URLSearchParams();
+    if (params?.page) query.set("page", String(params.page));
+    if (params?.limit) query.set("limit", String(params.limit));
+    if (params?.status) query.set("status", params.status);
+    const qs = query.toString();
+    return apiRequest<{
+      message?: string;
+      result?: {
+        items: Property[];
+        page: number;
+        limit: number;
+        total: number;
+        totalPages: number;
+      };
+    }>(`/api/v1/developer/projects/${projectId}/properties${qs ? `?${qs}` : ""}`);
+  },
+};
+
+export const publicProjectApi = {
+  list: (params?: { page?: number; limit?: number; q?: string }) => {
+    const query = new URLSearchParams();
+    if (params?.page) query.set("page", String(params.page));
+    if (params?.limit) query.set("limit", String(params.limit));
+    if (params?.q?.trim()) query.set("q", params.q.trim());
+    const qs = query.toString();
+    return apiRequest<{
+      projects?: Project[];
+      pagination?: {
+        page: number;
+        limit: number;
+        total: number;
+        totalPages: number;
+      };
+    }>(`/api/v1/projects${qs ? `?${qs}` : ""}`);
+  },
+
+  getById: (projectId: string) =>
+    apiRequest<{ project?: Project; properties?: Property[] }>(
+      `/api/v1/projects/${projectId}`
+    ),
 };
 
 export const verificationApi = {
@@ -603,20 +669,39 @@ export const verificationApi = {
       data?: VerificationSubmission[];
       requests?: VerificationSubmission[];
     }>("/api/v1/account-verification/me"),
+  getDocumentUrl: (requestId: string, docId: string) =>
+    apiRequest<{ url: string; document?: VerificationDocument }>(
+      `/api/v1/account-verification/${requestId}/documents/${docId}/url`
+    ),
 };
 
 export const adminApi = {
-  getPendingApplications: () =>
-    apiRequest<{
+  getPendingApplications: (params?: { page?: number; pageSize?: number }) => {
+    const query = new URLSearchParams();
+    if (params?.page) query.set("page", String(params.page));
+    if (params?.pageSize) query.set("pageSize", String(params.pageSize));
+    const qs = query.toString();
+    return apiRequest<{
       message?: string;
       data?: VerificationSubmission[];
       requests?: VerificationSubmission[];
       total?: number;
-    }>("/api/v1/admin/account-verification"),
+      page?: number;
+      pageSize?: number;
+      totalPages?: number;
+    }>(`/api/v1/admin/account-verification${qs ? `?${qs}` : ""}`);
+  },
 
   getDetails: (requestId: string) =>
-    apiRequest<{ message: string; data: VerificationSubmission }>(
-      `/api/v1/admin/account-verification/${requestId}`
+    apiRequest<{
+      message?: string;
+      request?: VerificationSubmission;
+      data?: VerificationSubmission;
+    }>(`/api/v1/admin/account-verification/${requestId}`),
+
+  getVerificationDocumentUrl: (requestId: string, docId: string) =>
+    apiRequest<{ url: string; document?: VerificationDocument }>(
+      `/api/v1/admin/account-verification/${requestId}/documents/${docId}/url`
     ),
 
   decision: (requestId: string, payload: VerificationDecisionPayload) =>
@@ -679,11 +764,16 @@ export interface PropertyLocation {
 
 export interface PropertyImage {
   id: string;
-  property_id: string;
-  image_url: string;
+  property_id?: string;
+  url?: string | null;
+  image_url?: string | null;
+  original_filename?: string;
+  mime_type?: string;
+  file_size?: number;
   is_primary?: boolean;
+  display_order?: number;
   sort_order?: number;
-  created_at: string;
+  created_at?: string;
 }
 
 export interface PropertyHistoryItem {
@@ -767,29 +857,46 @@ export interface ReferralMessage {
   sender_id: string;
   sender_name?: string;
   sender_role?: string;
-  message: string;
+  body?: string;
+  message?: string;
+  kind?: string;
   created_at: string;
 }
 
 export interface ReferralFollowUp {
   id: string;
   referral_id: string;
-  author_id: string;
+  author_id?: string;
+  sender_id?: string;
   author_name?: string;
-  notes: string;
+  sender_name?: string;
+  body?: string;
+  notes?: string;
+  due_at?: string | null;
   created_at: string;
 }
 
 export interface ReferralIssue {
   id: string;
   referral_id: string;
+  reference_code?: string;
+  property_title?: string;
   reported_by?: string;
+  reporter_name?: string;
+  reporter_role?: string;
+  category?: string;
   issue_type?: string;
+  subject?: string;
   description: string;
-  status: "open" | "investigating" | "resolved" | "dismissed";
+  status: "open" | "under_review" | "investigating" | "resolved" | "dismissed";
+  admin_notes?: string | null;
+  resolution?: string | null;
   resolution_note?: string | null;
+  reviewed_by?: string | null;
+  reviewed_at?: string | null;
+  resolved_at?: string | null;
   created_at: string;
-  updated_at: string;
+  updated_at?: string;
 }
 
 export interface PropertyVisit {
@@ -810,11 +917,25 @@ export interface PropertyVisit {
 }
 
 export interface FavoriteItem {
-  id: string;
-  user_id: string;
+  id?: string;
+  favorite_id?: string;
+  user_id?: string;
   property_id: string;
   property?: Property;
-  created_at: string;
+  title?: string;
+  description?: string | null;
+  category_name?: string;
+  location_name?: string;
+  size_sqm?: number | null;
+  bedrooms?: number | null;
+  bathrooms?: number | null;
+  price?: number | string;
+  payment_plan?: string;
+  property_status?: string;
+  primary_image_url?: string | null;
+  images?: PropertyImage[];
+  favorited_at?: string;
+  created_at?: string;
 }
 
 export interface Transaction {
@@ -854,48 +975,112 @@ export interface CommissionAgreement {
   created_at: string;
 }
 
+export interface CommissionPayment {
+  id: string;
+  amount: number | string;
+  paidOn?: string;
+  paid_on?: string;
+  reference?: string | null;
+  recordedBy?: string;
+  createdAt?: string;
+}
+
+export interface CommissionAdjustment {
+  id: string;
+  amount: number | string;
+  reason: string;
+  createdBy?: string;
+  createdAt?: string;
+}
+
 export interface Commission {
   id: string;
-  transaction_id: string;
-  seller_id: string;
-  agreement_id: string;
-  sale_amount: number;
-  commission_rate_pct: number;
-  platform_share_pct: number;
-  total_commission: number;
-  platform_amount: number;
-  seller_amount: number;
+  transaction_id?: string;
+  transactionId?: string;
+  seller_id?: string;
+  sellerId?: string;
+  seller_name?: string;
+  sellerName?: string;
+  agreement_id?: string;
+  agreementId?: string;
+  property_title?: string;
+  propertyTitle?: string;
+  reference_code?: string;
+  referenceCode?: string;
+  sale_amount?: number | string;
+  saleAmount?: number | string;
+  commission_rate_pct?: number | string;
+  commissionRatePct?: number | string;
+  platform_share_pct?: number | string;
+  platformSharePct?: number | string;
+  total_commission?: number | string;
+  totalCommission?: number | string;
+  platform_amount?: number | string;
+  platformAmount?: number | string;
+  seller_amount?: number | string;
+  sellerAmount?: number | string;
+  adjustment_total?: number | string;
+  adjustmentTotal?: number | string;
+  amount_owed?: number | string;
+  amountOwed?: number | string;
+  paid_total?: number | string;
+  paidTotal?: number | string;
+  outstanding?: number | string;
+  payments?: CommissionPayment[];
+  adjustments?: CommissionAdjustment[];
   status: "pending" | "approved" | "paid";
   approved_at?: string | null;
-  created_at: string;
+  approvedAt?: string | null;
+  created_at?: string;
+  createdAt?: string;
 }
 
 export interface Dispute {
   id: string;
+  entity_type?: "transaction" | "commission";
+  entity_id?: string;
   transaction_id?: string | null;
   commission_id?: string | null;
-  opened_by: string;
+  reported_by?: string;
+  reporter_name?: string | null;
+  resolver_name?: string | null;
+  property_title?: string | null;
+  reference_code?: string | null;
+  opened_by?: string;
   reason: string;
   status: "open" | "resolved" | "rejected";
   resolution_note?: string | null;
+  resolved_by?: string | null;
+  resolved_at?: string | null;
   created_at: string;
-  updated_at: string;
+  updated_at?: string;
 }
 
 export interface InAppNotification {
   id: string;
-  user_id: string;
+  user_id?: string;
+  recipient_id?: string;
   title: string;
   message: string;
   type: string;
+  entity_type?: string | null;
+  entity_id?: string | null;
   link_url?: string | null;
   is_read: boolean;
   created_at: string;
 }
 
+export interface NotificationPreferenceItem {
+  notificationType: string;
+  isEnabled: boolean;
+  updatedAt?: string | null;
+}
+
 export interface NotificationPreference {
   id?: string;
   user_id?: string;
+  notificationType?: string;
+  isEnabled?: boolean;
   email_notifications?: boolean;
   sms_notifications?: boolean;
   in_app_notifications?: boolean;
@@ -923,6 +1108,16 @@ export interface AuditLog {
   created_at: string;
 }
 
+export interface CommissionReportSection {
+  totalCommission: string;
+  platformAmount?: string;
+  sellerEarnings: string;
+  adjustments: string;
+  amountOwed?: string;
+  amountPaid: string;
+  outstandingAmount: string;
+}
+
 export interface AgentReport {
   properties?: {
     total: number;
@@ -936,13 +1131,7 @@ export interface AgentReport {
     totalSalesCount: number;
     totalSalesValue: string;
   };
-  commissions?: {
-    totalCommission: string;
-    sellerEarnings: string;
-    adjustments: string;
-    amountPaid: string;
-    outstandingAmount: string;
-  };
+  commissions?: CommissionReportSection;
   authorizedProperties?: {
     total: number;
   };
@@ -957,10 +1146,19 @@ export interface DeveloperReport {
   totalProjects?: number;
   totalProperties?: number;
   authorizedAgents?: number;
+  properties?: {
+    total: number;
+    byStatus?: Record<string, number>;
+  };
   referrals?: {
     total: number;
     byStatus?: Record<string, number>;
   };
+  sales?: {
+    totalSalesCount: number;
+    totalSalesValue: string;
+  };
+  commissions?: CommissionReportSection;
   active_projects?: number;
   total_properties?: number;
   authorized_agents?: number;
@@ -982,16 +1180,18 @@ export interface AdminReport {
     totalSalesCount: number;
     totalSalesValue: string;
   };
-  commissions?: {
-    totalCommission: string;
-    sellerEarnings: string;
-    adjustments: string;
-    amountPaid: string;
-    outstandingAmount: string;
-  };
+  commissions?: CommissionReportSection;
   users?: {
     total: number;
+    byRole?: Record<string, number>;
+    byStatus?: Record<string, number>;
   };
+  projects?: {
+    total: number;
+    byStatus?: Record<string, number>;
+  };
+  openDisputes?: number;
+  openReferralIssues?: number;
   pendingVerifications?: {
     total: number;
   };
@@ -1007,13 +1207,13 @@ export interface FinanceAdminReport {
     totalSalesCount: number;
     totalSalesValue: string;
   };
-  commissions?: {
-    totalCommission: string;
-    sellerEarnings: string;
-    adjustments: string;
-    amountPaid: string;
-    outstandingAmount: string;
+  transactions?: {
+    total: number;
+    byStatus?: Record<string, number>;
   };
+  commissions?: CommissionReportSection;
+  commissionsByStatus?: Record<string, number>;
+  openDisputes?: number;
   total_commissions_earned?: number;
   platform_revenue?: number;
   pending_payouts?: number;
@@ -1027,14 +1227,14 @@ export interface FinanceAdminReport {
 
 export const propertyApi = {
   // Public Lookups
-  getCategories: () =>
+  getCategories: (includeInactive = false) =>
     apiRequest<{ categories?: PropertyCategory[]; data?: PropertyCategory[] }>(
-      "/api/v1/properties/categories"
+      `/api/v1/properties/categories${includeInactive ? "?includeInactive=true" : ""}`
     ),
 
-  getLocations: () =>
+  getLocations: (includeInactive = false) =>
     apiRequest<{ locations?: PropertyLocation[]; data?: PropertyLocation[] }>(
-      "/api/v1/properties/locations"
+      `/api/v1/properties/locations${includeInactive ? "?includeInactive=true" : ""}`
     ),
 
   // Public Search & Listings
@@ -1198,6 +1398,12 @@ export const propertyApi = {
       `/api/v1/properties/${propertyId}/images`
     ),
 
+  setPrimaryImage: (propertyId: string, imageId: string) =>
+    apiRequest<{ images?: PropertyImage[] }>(
+      `/api/v1/properties/${propertyId}/images/${imageId}/primary`,
+      { method: "PATCH" }
+    ),
+
   deleteImage: (propertyId: string, imageId: string) =>
     apiRequest<{ message: string }>(
       `/api/v1/properties/${propertyId}/images/${imageId}`,
@@ -1303,12 +1509,18 @@ export const referralApi = {
     ),
 
   // Follow-ups & Notes
-  createFollowUp: (referralId: string, payload: { notes: string }) =>
+  createFollowUp: (
+    referralId: string,
+    payload: { body?: string; notes?: string; dueAt?: string | null }
+  ) =>
     apiRequest<{ message: string; followUp?: ReferralFollowUp }>(
       `/api/v1/referrals/${referralId}/follow-ups`,
       {
         method: "POST",
-        body: JSON.stringify(payload),
+        body: JSON.stringify({
+          body: (payload.body ?? payload.notes ?? "").trim(),
+          ...(payload.dueAt ? { dueAt: payload.dueAt } : {}),
+        }),
       }
     ),
 
@@ -1318,12 +1530,17 @@ export const referralApi = {
     ),
 
   // Messaging Thread
-  sendMessage: (referralId: string, payload: { message: string }) =>
+  sendMessage: (
+    referralId: string,
+    payload: { body?: string; message?: string }
+  ) =>
     apiRequest<{ message: string; messageData?: ReferralMessage }>(
       `/api/v1/referrals/${referralId}/messages`,
       {
         method: "POST",
-        body: JSON.stringify(payload),
+        body: JSON.stringify({
+          body: (payload.body ?? payload.message ?? "").trim(),
+        }),
       }
     ),
 
@@ -1333,13 +1550,20 @@ export const referralApi = {
     ),
 
   // Admin Referral Controls
-  getAdminReferrals: (params?: { page?: number; limit?: number; status?: string }) => {
+  getAdminReferrals: (params?: {
+    page?: number;
+    limit?: number;
+    status?: string;
+    q?: string;
+  }) => {
     const query = new URLSearchParams();
     if (params?.page) query.set("page", String(params.page));
     if (params?.limit) query.set("limit", String(params.limit));
     if (params?.status) query.set("status", params.status);
+    if (params?.q?.trim()) query.set("q", params.q.trim());
     const qs = query.toString();
     return apiRequest<{
+      items?: Referral[];
       referrals?: Referral[];
       data?: Referral[];
       pagination?: any;
@@ -1372,31 +1596,68 @@ export const referralApi = {
     downloadCsvFile("/api/v1/referrals/admin/export", "all-referrals.csv"),
 
   // Referral Issues
-  reportIssue: (payload: { referral_id?: string; description: string; issue_type?: string }) =>
-    apiRequest<{ message: string; issue?: ReferralIssue }>(
+  reportIssue: (payload: {
+    referralId?: string;
+    referral_id?: string;
+    category?: string;
+    issue_type?: string;
+    subject?: string;
+    description: string;
+  }) =>
+    apiRequest<{ message: string; issue?: ReferralIssue; data?: ReferralIssue }>(
       "/api/v1/referral-issues",
       {
         method: "POST",
-        body: JSON.stringify(payload),
+        body: JSON.stringify({
+          referralId: payload.referralId ?? payload.referral_id,
+          category: payload.category ?? payload.issue_type ?? "other",
+          subject: payload.subject?.trim() || "Referral Issue Report",
+          description: payload.description.trim(),
+        }),
       }
     ),
 
   getMyIssues: () =>
-    apiRequest<{ issues?: ReferralIssue[]; data?: ReferralIssue[] }>(
+    apiRequest<{ items?: ReferralIssue[]; issues?: ReferralIssue[]; data?: ReferralIssue[] }>(
       "/api/v1/referral-issues/me"
     ),
 
-  getAdminIssues: () =>
-    apiRequest<{ issues?: ReferralIssue[]; data?: ReferralIssue[] }>(
-      "/api/v1/referral-issues/admin"
-    ),
+  getAdminIssues: (params?: { page?: number; limit?: number; status?: string }) => {
+    const query = new URLSearchParams();
+    if (params?.page) query.set("page", String(params.page));
+    if (params?.limit) query.set("limit", String(params.limit));
+    if (params?.status) query.set("status", params.status);
+    const qs = query.toString();
+    return apiRequest<{
+      items?: ReferralIssue[];
+      issues?: ReferralIssue[];
+      data?: ReferralIssue[];
+      pagination?: any;
+    }>(`/api/v1/referral-issues/admin${qs ? `?${qs}` : ""}`);
+  },
 
-  resolveIssue: (issueId: string, payload: { resolution_note: string; status?: string }) =>
-    apiRequest<{ message: string }>(
+  resolveIssue: (
+    issueId: string,
+    payload: {
+      status?: "open" | "under_review" | "resolved" | "dismissed";
+      resolution?: string;
+      resolution_note?: string;
+      adminNotes?: string;
+    }
+  ) =>
+    apiRequest<{ message: string; data?: ReferralIssue }>(
       `/api/v1/referral-issues/admin/${issueId}`,
       {
         method: "PATCH",
-        body: JSON.stringify(payload),
+        body: JSON.stringify({
+          status: payload.status ?? "resolved",
+          ...(payload.resolution ?? payload.resolution_note
+            ? { resolution: (payload.resolution ?? payload.resolution_note)?.trim() }
+            : {}),
+          ...(payload.adminNotes?.trim()
+            ? { adminNotes: payload.adminNotes.trim() }
+            : {}),
+        }),
       }
     ),
 
@@ -1408,11 +1669,12 @@ export const referralApi = {
 
 export const visitApi = {
   createBuyerVisitRequest: (payload: {
+    referralId: string;
     requestedAt: string;
     location?: string;
     notes?: string;
   }) =>
-    apiRequest<{ message: string; visit?: PropertyVisit }>(
+    apiRequest<{ message: string; data?: PropertyVisit; visit?: PropertyVisit }>(
       "/api/v1/referral/buyer/me/visits",
       {
         method: "POST",
@@ -1566,7 +1828,7 @@ export const transactionApi = {
     apiRequest<{ message: string }>(
       `/api/v1/transactions/${transactionId}/decision`,
       {
-        method: "PATCH",
+        method: "POST",
         body: JSON.stringify(payload),
       }
     ),
@@ -1576,6 +1838,27 @@ export const transactionApi = {
 };
 
 export const disputeApi = {
+  listAll: (params?: {
+    page?: number;
+    limit?: number;
+    status?: string;
+    entityType?: "transaction" | "commission";
+  }) => {
+    const query = new URLSearchParams();
+    if (params?.page) query.set("page", String(params.page));
+    if (params?.limit) query.set("limit", String(params.limit));
+    if (params?.status) query.set("status", params.status);
+    if (params?.entityType) query.set("entityType", params.entityType);
+    const qs = query.toString();
+    return apiRequest<{
+      items?: Dispute[];
+      page?: number;
+      limit?: number;
+      total?: number;
+      totalPages?: number;
+    }>(`/api/v1/disputes${qs ? `?${qs}` : ""}`);
+  },
+
   openTransactionDispute: (transactionId: string, payload: { reason: string }) =>
     apiRequest<{ message: string; dispute?: Dispute }>(
       `/api/v1/disputes/${transactionId}/disputes`,
@@ -1619,9 +1902,12 @@ export const disputeApi = {
 
 export const commissionApi = {
   getAgreements: () =>
-    apiRequest<{ agreements?: CommissionAgreement[]; data?: CommissionAgreement[] }>(
-      "/api/v1/commission-agreements"
-    ),
+    apiRequest<{
+      agreements?: CommissionAgreement[];
+      data?: CommissionAgreement[];
+      defaultAgreement?: CommissionAgreement | null;
+      pagination?: any;
+    }>("/api/v1/commission-agreements"),
 
   createAgreement: (payload: {
     sellerId?: string;
@@ -1636,15 +1922,18 @@ export const commissionApi = {
       }
     ),
 
-  listCommissions: (params?: { status?: string }) => {
+  listCommissions: (params?: { status?: string; page?: number; limit?: number }) => {
     const query = new URLSearchParams();
     if (params?.status) query.set("status", params.status);
+    if (params?.page) query.set("page", String(params.page));
+    if (params?.limit) query.set("limit", String(params.limit));
     const qs = query.toString();
     return apiRequest<{
       commissions?: Commission[];
       items?: Commission[];
       data?: Commission[];
       summary?: any;
+      pagination?: any;
     }>(`/api/v1/commissions${qs ? `?${qs}` : ""}`);
   },
 
@@ -1661,24 +1950,34 @@ export const commissionApi = {
       }
     ),
 
-  createAdjustment: (commissionId: string, payload: { amount: number; reason: string }) =>
+  createAdjustment: (
+    commissionId: string,
+    payload: { amount: number | string; reason: string }
+  ) =>
     apiRequest<{ message: string }>(
       `/api/v1/commissions/${commissionId}/adjustments`,
       {
         method: "POST",
-        body: JSON.stringify(payload),
+        body: JSON.stringify({
+          amount: String(payload.amount),
+          reason: payload.reason,
+        }),
       }
     ),
 
   recordPayment: (
     commissionId: string,
-    payload: { amount: string; paidOn: string; reference?: string }
+    payload: { amount: number | string; paidOn: string; reference?: string }
   ) =>
     apiRequest<{ message: string }>(
       `/api/v1/commissions/${commissionId}/payments`,
       {
         method: "POST",
-        body: JSON.stringify(payload),
+        body: JSON.stringify({
+          amount: String(payload.amount),
+          paidOn: payload.paidOn,
+          ...(payload.reference?.trim() ? { reference: payload.reference.trim() } : {}),
+        }),
       }
     ),
 
@@ -1692,11 +1991,18 @@ export const notificationApi = {
       "/api/v1/notifications/unread-count"
     ),
 
-  list: () =>
-    apiRequest<{
+  list: (params?: { page?: number; limit?: number }) => {
+    const query = new URLSearchParams();
+    if (params?.page) query.set("page", String(params.page));
+    if (params?.limit) query.set("limit", String(params.limit));
+    const qs = query.toString();
+    return apiRequest<{
+      items?: InAppNotification[];
       notifications?: InAppNotification[];
       data?: InAppNotification[];
-    }>("/api/v1/notifications"),
+      pagination?: any;
+    }>(`/api/v1/notifications${qs ? `?${qs}` : ""}`);
+  },
 
   markRead: (notificationId: string) =>
     apiRequest<{ message: string }>(
@@ -1712,18 +2018,22 @@ export const notificationApi = {
     }),
 
   getPreferences: () =>
-    apiRequest<{ preferences?: NotificationPreference; data?: NotificationPreference }>(
-      "/api/v1/notifications/preferences"
-    ),
+    apiRequest<{
+      preferences?: NotificationPreferenceItem[];
+      data?: NotificationPreferenceItem[];
+    }>("/api/v1/notifications/preferences"),
 
-  updatePreferences: (payload: Partial<NotificationPreference>) =>
-    apiRequest<{ message: string; preferences?: NotificationPreference }>(
-      "/api/v1/notifications/preferences",
-      {
-        method: "PATCH",
-        body: JSON.stringify(payload),
-      }
-    ),
+  updatePreferences: (payload: {
+    notificationType: string;
+    isEnabled: boolean;
+  }) =>
+    apiRequest<{
+      message: string;
+      preference?: NotificationPreferenceItem;
+    }>("/api/v1/notifications/preferences", {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
 };
 
 export const adminManagementApi = {
@@ -1736,6 +2046,7 @@ export const adminManagementApi = {
     if (params?.limit) query.set("limit", String(params.limit));
     const qs = query.toString();
     return apiRequest<{
+      items?: AdminUser[];
       users?: AdminUser[];
       data?: AdminUser[];
       pagination?: any;
@@ -1786,12 +2097,24 @@ export const adminManagementApi = {
   exportUsers: () =>
     downloadCsvFile("/api/v1/admin/users/export", "users.csv"),
 
-  getAuditLogs: (params?: { page?: number; limit?: number }) => {
+  getAuditLogs: (params?: {
+    page?: number;
+    limit?: number;
+    actorId?: string;
+    action?: string;
+    entityType?: string;
+    entityId?: string;
+  }) => {
     const query = new URLSearchParams();
     if (params?.page) query.set("page", String(params.page));
     if (params?.limit) query.set("limit", String(params.limit));
+    if (params?.actorId?.trim()) query.set("actorId", params.actorId.trim());
+    if (params?.action?.trim()) query.set("action", params.action.trim());
+    if (params?.entityType?.trim()) query.set("entityType", params.entityType.trim());
+    if (params?.entityId?.trim()) query.set("entityId", params.entityId.trim());
     const qs = query.toString();
     return apiRequest<{
+      items?: AuditLog[];
       logs?: AuditLog[];
       data?: AuditLog[];
       pagination?: any;
@@ -1804,7 +2127,10 @@ export const adminManagementApi = {
       "/api/v1/admin/properties/categories",
       {
         method: "POST",
-        body: JSON.stringify(payload),
+        body: JSON.stringify({
+          name: payload.name.trim(),
+          ...(payload.description?.trim() ? { description: payload.description.trim() } : {}),
+        }),
       }
     ),
 
@@ -1823,7 +2149,10 @@ export const adminManagementApi = {
       "/api/v1/admin/properties/locations",
       {
         method: "POST",
-        body: JSON.stringify(payload),
+        body: JSON.stringify({
+          name: payload.name.trim(),
+          ...(payload.sub_city?.trim() ? { sub_city: payload.sub_city.trim() } : {}),
+        }),
       }
     ),
 
@@ -1832,15 +2161,29 @@ export const adminManagementApi = {
       `/api/v1/admin/properties/locations/${id}`,
       {
         method: "PATCH",
-        body: JSON.stringify(payload),
+        body: JSON.stringify({
+          ...(payload.name !== undefined ? { name: payload.name.trim() } : {}),
+          ...(payload.sub_city !== undefined ? { sub_city: payload.sub_city.trim() } : {}),
+          ...(payload.is_active !== undefined ? { is_active: payload.is_active } : {}),
+        }),
       }
     ),
 
   // Admin Property Review
-  getPendingProperties: () =>
-    apiRequest<{ properties?: Property[]; data?: Property[] }>(
-      "/api/v1/admin/properties"
-    ),
+  getPendingProperties: (params?: { page?: number; limit?: number }) => {
+    const query = new URLSearchParams();
+    if (params?.page) query.set("page", String(params.page));
+    if (params?.limit) query.set("limit", String(params.limit));
+    const qs = query.toString();
+    return apiRequest<{
+      items?: Property[];
+      properties?: Property[];
+      data?: Property[];
+      total?: number;
+      page?: number;
+      limit?: number;
+    }>(`/api/v1/admin/properties${qs ? `?${qs}` : ""}`);
+  },
 
   getPendingPropertyById: (propertyId: string) =>
     apiRequest<{ property?: Property; data?: Property }>(
@@ -1849,24 +2192,48 @@ export const adminManagementApi = {
 
   decideProperty: (
     propertyId: string,
-    payload: { decision: "approved" | "rejected"; reason?: string }
-  ) =>
-    apiRequest<{ message: string }>(
+    payload: {
+      decision: "approve" | "reject" | "approved" | "rejected";
+      rejection_reason?: string;
+      reason?: string;
+    }
+  ) => {
+    const normalizedDecision =
+      payload.decision === "approved"
+        ? "approve"
+        : payload.decision === "rejected"
+        ? "reject"
+        : payload.decision;
+    const reasonText = (payload.rejection_reason ?? payload.reason)?.trim();
+    return apiRequest<{ message: string }>(
       `/api/v1/admin/properties/${propertyId}/decision`,
       {
         method: "PATCH",
-        body: JSON.stringify(payload),
+        body: JSON.stringify({
+          decision: normalizedDecision,
+          ...(reasonText ? { rejection_reason: reasonText } : {}),
+        }),
       }
-    ),
+    );
+  },
 
-  listAllAdminProperties: (params?: { page?: number; limit?: number }) => {
+  listAllAdminProperties: (params?: {
+    page?: number;
+    limit?: number;
+    q?: string;
+    status?: string;
+  }) => {
     const query = new URLSearchParams();
     if (params?.page) query.set("page", String(params.page));
     if (params?.limit) query.set("limit", String(params.limit));
+    if (params?.q?.trim()) query.set("q", params.q.trim());
+    if (params?.status) query.set("status", params.status);
     const qs = query.toString();
     return apiRequest<{
+      items?: Property[];
       properties?: Property[];
       data?: Property[];
+      total?: number;
       pagination?: any;
     }>(`/api/v1/admin/properties/all${qs ? `?${qs}` : ""}`);
   },

@@ -17,7 +17,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
-import { adminApi, developerApi, Project } from "../../lib/api";
+import { adminApi, developerApi, publicProjectApi, Project } from "../../lib/api";
 import { Navbar } from "../components/Navbar";
 import { Pagination, usePagination } from "../components/Pagination";
 import styles from "./projects.module.css";
@@ -35,17 +35,28 @@ function ProjectsCatalogContent() {
   );
 
   useEffect(() => {
-    // Attempt to load live projects from backend for authorized roles
     setLoading(true);
     const fetchProjects = async () => {
       try {
         let live: Project[] = [];
         if (user?.role === "admin") {
-          const res = await adminApi.getAllProjects({ limit: 50 });
+          const res = await adminApi.getAllProjects({ limit: 100 });
           live = res.data?.projects || (res.data as any)?.data || [];
         } else if (user?.role === "developer") {
-          const res = await developerApi.getProjects();
-          live = res.data?.projects || res.data?.result?.projects || (res.data as any)?.data || [];
+          const [pubRes, devRes] = await Promise.all([
+            publicProjectApi.list({ limit: 100 }),
+            developerApi.getProjects(),
+          ]);
+          const pubList = pubRes.data?.projects || [];
+          const devList =
+            devRes.data?.projects || devRes.data?.result?.projects || (devRes.data as any)?.data || [];
+          const byId = new Map<string, Project>();
+          pubList.forEach((item) => byId.set(item.id, item));
+          devList.forEach((item: Project) => byId.set(item.id, item));
+          live = Array.from(byId.values());
+        } else {
+          const res = await publicProjectApi.list({ limit: 100 });
+          live = res.data?.projects || [];
         }
         if (Array.isArray(live)) {
           setProjects(live);
@@ -217,12 +228,18 @@ function ProjectsCatalogContent() {
 
                   <div className={styles.specsRow}>
                     <div className={styles.specCol}>
-                      <span className={styles.specLabel}>Registration</span>
-                      <span className={styles.specVal}>Verified Title</span>
+                      <span className={styles.specLabel}>Developer</span>
+                      <span className={styles.specVal}>
+                        {project.company_name || project.developer_name || "Verified Developer"}
+                      </span>
                     </div>
                     <div className={styles.specCol}>
-                      <span className={styles.specLabel}>Catalog Units</span>
-                      <span className={styles.specVal}>Available Now</span>
+                      <span className={styles.specLabel}>Available Units</span>
+                      <span className={styles.specVal}>
+                        {typeof project.active_properties_count === "number"
+                          ? `${project.active_properties_count} Active`
+                          : "View Details"}
+                      </span>
                     </div>
                   </div>
 

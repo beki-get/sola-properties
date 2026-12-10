@@ -22,19 +22,7 @@ export function Pagination({
   style,
   alwaysShow = true,
 }: PaginationProps) {
-  if (totalItems === 0) {
-    return null;
-  }
-
   const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
-
-  // If alwaysShow is false and only 1 page, hide
-  if (!alwaysShow && totalPages <= 1) {
-    return null;
-  }
-
-  const start = totalItems === 0 ? 0 : (currentPage - 1) * pageSize + 1;
-  const end = Math.min(totalItems, currentPage * pageSize);
 
   // Generate page numbers with ellipsis if many pages
   const pageNumbers = useMemo(() => {
@@ -52,6 +40,18 @@ export function Pagination({
     }
     return pages;
   }, [currentPage, totalPages]);
+
+  if (totalItems === 0) {
+    return null;
+  }
+
+  // If alwaysShow is false and only 1 page, hide
+  if (!alwaysShow && totalPages <= 1) {
+    return null;
+  }
+
+  const start = totalItems === 0 ? 0 : (currentPage - 1) * pageSize + 1;
+  const end = Math.min(totalItems, currentPage * pageSize);
 
   return (
     <div

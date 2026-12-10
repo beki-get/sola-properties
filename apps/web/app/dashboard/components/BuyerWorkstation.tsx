@@ -40,6 +40,8 @@ export function BuyerWorkstation({ activeTab }: BuyerWorkstationProps) {
   // State for Tours
   const [tours, setTours] = useState<PropertyVisit[]>([]);
   const [tourLoading, setTourLoading] = useState(false);
+  const [confirmCancelId, setConfirmCancelId] = useState<string | null>(null);
+  const [buyerFeedback, setBuyerFeedback] = useState<string | null>(null);
 
   // State for Inquiries / Referrals
   const [referrals, setReferrals] = useState<Referral[]>([]);
@@ -77,7 +79,13 @@ export function BuyerWorkstation({ activeTab }: BuyerWorkstationProps) {
         .getBuyerVisits()
         .then((res) => {
           if (res.ok && res.data) {
-            setTours(res.data.visits || res.data.data || []);
+            const payload = res.data as any;
+            const list =
+              payload?.data?.visits ||
+              payload?.visits ||
+              (Array.isArray(payload?.data) ? payload.data : []) ||
+              [];
+            setTours(Array.isArray(list) ? list : []);
           }
         })
         .finally(() => setTourLoading(false));
@@ -118,14 +126,20 @@ export function BuyerWorkstation({ activeTab }: BuyerWorkstationProps) {
 
   // Cancel Visit
   const handleCancelTour = async (visitId: string) => {
-    if (!confirm("Are you sure you wish to cancel this scheduled tour?")) return;
     try {
-      await visitApi.cancelVisit(visitId);
-      setTours((prev) =>
-        prev.map((t) => (t.id === visitId ? { ...t, status: "cancelled" } : t))
-      );
+      const res = await visitApi.cancelVisit(visitId);
+      if (res.ok) {
+        setTours((prev) =>
+          prev.map((t) => (t.id === visitId ? { ...t, status: "cancelled" } : t))
+        );
+        setBuyerFeedback("Tour request cancelled.");
+      } else {
+        setBuyerFeedback(res.message || "Could not cancel tour.");
+      }
     } catch {
-      // ignore
+      setBuyerFeedback("Could not cancel tour.");
+    } finally {
+      setConfirmCancelId(null);
     }
   };
 
@@ -150,7 +164,7 @@ export function BuyerWorkstation({ activeTab }: BuyerWorkstationProps) {
     if (!activeChatRef || !newMsg.trim()) return;
     try {
       const res = await referralApi.sendMessage(activeChatRef.id, {
-        message: newMsg.trim(),
+        body: newMsg.trim(),
       });
       if (res.ok) {
         setNewMsg("");
@@ -212,22 +226,26 @@ export function BuyerWorkstation({ activeTab }: BuyerWorkstationProps) {
                   <tbody>
                     {favPagination.pagedItems.map((fav) => {
                       const prop = fav.property;
+                      const title = fav.title || prop?.title || fav.property_id;
+                      const location =
+                        fav.location_name || prop?.location_name || prop?.address || "Addis Ababa";
+                      const price = fav.price ?? prop?.price;
+                      const sizeSqm = fav.size_sqm ?? prop?.size_sqm;
+                      const bedrooms = fav.bedrooms ?? prop?.bedrooms;
                       return (
-                        <tr key={fav.id} className={styles.tableRow}>
+                        <tr key={fav.favorite_id || fav.id || fav.property_id} className={styles.tableRow}>
                           <td className={styles.tableTd}>
-                            <strong>{prop?.title || fav.property_id}</strong>
+                            <strong>{title}</strong>
                           </td>
-                          <td className={styles.tableTd}>
-                            {prop?.location_name || prop?.address || "Addis Ababa"}
-                          </td>
+                          <td className={styles.tableTd}>{location}</td>
                           <td className={styles.tableTd}>
                             <strong>
-                              {prop?.price ? `${Number(prop.price).toLocaleString()} ETB` : "—"}
+                              {price ? `${Number(price).toLocaleString()} ETB` : "—"}
                             </strong>
                           </td>
                           <td className={styles.tableTd}>
-                            {prop?.size_sqm ? `${prop.size_sqm} m²` : "—"} &bull;{" "}
-                            {prop?.bedrooms ? `${prop.bedrooms} Bed` : "—"}
+                            {sizeSqm ? `${sizeSqm} m²` : "—"} &bull;{" "}
+                            {bedrooms ? `${bedrooms} Bed` : "—"}
                           </td>
                           <td className={styles.tableTd}>
                             <div style={{ display: "flex", gap: 8 }}>
@@ -278,6 +296,13 @@ export function BuyerWorkstation({ activeTab }: BuyerWorkstationProps) {
               </p>
             </div>
           </div>
+
+          {buyerFeedback && (
+            <div style={{ marginBottom: 14, padding: "10px 14px", backgroundColor: "#eff6ff", border: "1px solid #bfdbfe", fontSize: "0.84rem", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <span>{buyerFeedback}</span>
+              <button type="button" onClick={() => setBuyerFeedback(null)} style={{ background: "none", border: "none", cursor: "pointer" }}><X size={14} /></button>
+            </div>
+          )}
 
           {tourLoading ? (
             <div className={styles.emptyBlock}>Loading scheduled visits...</div>
@@ -339,13 +364,33 @@ export function BuyerWorkstation({ activeTab }: BuyerWorkstationProps) {
                         </td>
                         <td className={styles.tableTd}>
                           {t.status !== "completed" && t.status !== "cancelled" && (
-                            <button
-                              type="button"
-                              onClick={() => handleCancelTour(t.id)}
-                              className={styles.actionBtnDanger}
-                            >
-                              <span>Cancel</span>
-                            </button>
+                            confirmCancelId === t.id ? (
+                              <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                                <button
+                                  type="button"
+                                  onClick={() => handleCancelTour(t.id)}
+                                  className={styles.actionBtnDanger}
+                                >
+                                  <span>Confirm</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmCancelId(null)}
+                                  className={styles.actionBtnSecondary}
+                                  style={{ padding: "4px 8px", fontSize: "0.72rem" }}
+                                >
+                                  <span>Keep</span>
+                                </button>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => setConfirmCancelId(t.id)}
+                                className={styles.actionBtnDanger}
+                              >
+                                <span>Cancel</span>
+                              </button>
+                            )
                           )}
                         </td>
                       </tr>
@@ -424,15 +469,24 @@ export function BuyerWorkstation({ activeTab }: BuyerWorkstationProps) {
                           {new Date(r.created_at).toLocaleDateString()}
                         </td>
                         <td className={styles.tableTd}>
-                          <button
-                            type="button"
-                            onClick={() => handleOpenChat(r)}
-                            className={styles.actionBtnPrimary}
-                            style={{ padding: "4px 10px", fontSize: "0.72rem" }}
-                          >
-                            <MessageSquare size={12} />
-                            <span>Messages</span>
-                          </button>
+                          <div style={{ display: "flex", gap: 8 }}>
+                            <button
+                              type="button"
+                              onClick={() => handleOpenChat(r)}
+                              className={styles.actionBtnPrimary}
+                              style={{ padding: "4px 10px", fontSize: "0.72rem" }}
+                            >
+                              <MessageSquare size={12} />
+                              <span>Messages</span>
+                            </button>
+                            <Link
+                              href={`/dashboard/referrals/${r.id}`}
+                              className={styles.actionBtnSecondary}
+                              style={{ padding: "4px 10px", fontSize: "0.72rem" }}
+                            >
+                              <span>Open Details</span>
+                            </Link>
+                          </div>
                         </td>
                       </tr>
                     ))}
@@ -489,7 +543,7 @@ export function BuyerWorkstation({ activeTab }: BuyerWorkstationProps) {
                         <div style={{ fontWeight: 800, fontSize: "0.75rem", marginBottom: 2 }}>
                           {m.sender_name || m.sender_role}
                         </div>
-                        <div>{m.message}</div>
+                        <div>{m.body || m.message}</div>
                         <div className={styles.chatMeta}>
                           {new Date(m.created_at).toLocaleTimeString([], {
                             hour: "2-digit",

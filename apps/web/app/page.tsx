@@ -31,12 +31,12 @@ import styles from "./page.module.css";
 
 export default function SolaPropertiesPage() {
   const router = useRouter();
-  const { user, isAuthenticated, logout } = useAuth();
+  const { user, isAuthenticated, logout, login, register } = useAuth();
   const { showToast } = useToast();
   const [activeTab, setActiveTab] = useState<"buy" | "rent">("buy");
   const [locationText, setLocationText] = useState("Bole, Addis Ababa");
-  const [startText, setStartText] = useState("Dec 16, 10:00 AM");
-  const [endText, setEndText] = useState("Dec 16, 11:30 AM");
+  const [startText, setStartText] = useState("");
+  const [endText, setEndText] = useState("");
 
   // Property Filter & Live Catalog State
   const [propCategory, setPropCategory] = useState<"all" | "penthouse" | "villa" | "apartment">("all");
@@ -67,8 +67,14 @@ export default function SolaPropertiesPage() {
 
   const handleHeroSearch = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    const query = locationText.trim();
-    router.push(`/properties?q=${encodeURIComponent(query)}`);
+    const parts = [locationText.trim(), startText.trim()].filter(Boolean);
+    const params = new URLSearchParams();
+    if (parts.length > 0) params.set("q", parts.join(" "));
+    if (endText.trim() && !Number.isNaN(Number(endText.trim()))) {
+      params.set("max_price", endText.trim());
+    }
+    const qs = params.toString();
+    router.push(`/properties${qs ? `?${qs}` : ""}`);
   };
 
   // Property Consultation & Direct Match State
@@ -95,7 +101,7 @@ export default function SolaPropertiesPage() {
     setFormFeedback("Connecting to Sola API...");
     try {
       if (authMode === "login") {
-        const res = await authApi.login({
+        const res = await login({
           email: emailInput.trim(),
           password: passwordInput,
         });
@@ -104,7 +110,7 @@ export default function SolaPropertiesPage() {
         }
         setFormFeedback(res.message || "Signed in successfully!");
       } else {
-        const res = await authApi.register({
+        const res = await register({
           fullName: fullNameInput.trim(),
           email: emailInput.trim(),
           password: passwordInput,
@@ -730,26 +736,12 @@ export default function SolaPropertiesPage() {
               type="button"
               className={styles.consultSubmitBtn}
               onClick={() => {
-                if (consultContact.trim()) {
-                  setConsultSubmitted(true);
-                  showToast(
-                    `Inquiry received for ${consultLocation} (${consultType === "buy" ? "Purchase" : "Rental"}). An advisor will reach out shortly.`,
-                    "success"
-                  );
-                } else {
-                  showToast("Please enter your phone number, WhatsApp, or email address.", "warning");
-                }
+                router.push(`/properties?q=${encodeURIComponent(consultLocation)}`);
               }}
             >
-              <span>Request Verified Property Match</span>
+              <span>Browse Matching Properties</span>
               <ArrowRight size={18} strokeWidth={2.4} />
             </button>
-
-            {consultSubmitted && (
-              <div className={styles.consultSuccessNotice}>
-                ✓ Inquiry submitted. A licensed Sola advisor will contact you within 2 hours.
-              </div>
-            )}
           </div>
         </div>
       </section>

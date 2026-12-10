@@ -134,9 +134,10 @@ function CompareContent() {
                   <th className={styles.specRowHeader}>Property Feature</th>
                   {properties.map((prop) => {
                     const thumbUrl =
+                      prop.images?.[0]?.url ||
                       prop.images?.[0]?.image_url ||
                       (prop as any).image_url ||
-                      (prop as any).primary_image_url ||
+                      prop.primary_image_url ||
                       null;
 
                     return (

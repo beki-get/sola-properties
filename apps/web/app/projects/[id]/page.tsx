@@ -21,7 +21,14 @@ import {
   Check,
 } from "lucide-react";
 import { useAuth } from "../../../context/AuthContext";
-import { adminApi, developerApi, referralApi, Project } from "../../../lib/api";
+import {
+  adminApi,
+  developerApi,
+  publicProjectApi,
+  referralApi,
+  Project,
+  Property,
+} from "../../../lib/api";
 import { Navbar } from "../../components/Navbar";
 import styles from "./project-detail.module.css";
 
@@ -36,6 +43,8 @@ export default function ProjectDetailPage({ params }: ProjectDetailPageProps) {
   const { user, isAuthenticated } = useAuth();
 
   const [project, setProject] = useState<Project | null>(null);
+  const [projectUnits, setProjectUnits] = useState<Property[]>([]);
+  const [selectedUnitId, setSelectedUnitId] = useState<string>("");
   const [loading, setLoading] = useState(true);
 
   // Consultation Inquiry Form State
@@ -53,6 +62,15 @@ export default function ProjectDetailPage({ params }: ProjectDetailPageProps) {
     setLoading(true);
     const fetchProject = async () => {
       try {
+        const pubRes = await publicProjectApi.getById(projectId);
+        if (pubRes.ok && pubRes.data?.project) {
+          setProject(pubRes.data.project);
+          const units = pubRes.data.properties || [];
+          setProjectUnits(units);
+          if (units[0]?.id) setSelectedUnitId(units[0].id);
+          return;
+        }
+
         let p: Project | null = null;
         if (user?.role === "developer") {
           const res = await developerApi.getProjectById(projectId);
@@ -76,21 +94,40 @@ export default function ProjectDetailPage({ params }: ProjectDetailPageProps) {
 
   const handleInquirySubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!isAuthenticated) {
+      router.push(`/login?redirect=/projects/${projectId}`);
+      return;
+    }
+    if (user?.role !== "buyer") {
+      setInquiryFeedback({
+        ok: false,
+        msg: "Please sign in with a buyer account to submit a property inquiry.",
+      });
+      return;
+    }
+    if (!selectedUnitId) {
+      setInquiryFeedback({
+        ok: false,
+        msg: "No active listings are currently published in this project yet.",
+      });
+      return;
+    }
+
     setSubmittingInquiry(true);
     setInquiryFeedback(null);
 
     try {
-      // If user is authenticated, create an inquiry / referral lead
-      if (isAuthenticated) {
-        await referralApi.createReferral({
-          propertyId: projectId,
-          message: `Project Consultation Request for [${project?.name || projectId}] from ${inquiryName.trim()} (${inquiryEmail.trim()}${inquiryPhone ? `, ${inquiryPhone.trim()}` : ""}): ${inquiryNotes.trim()}`,
-        });
+      const res = await referralApi.createReferral({
+        propertyId: selectedUnitId,
+        message: `Project Consultation Request for [${project?.name || projectId}] from ${inquiryName.trim()} (${inquiryEmail.trim()}${inquiryPhone ? `, ${inquiryPhone.trim()}` : ""}): ${inquiryNotes.trim()}`,
+      });
+      if (!res.ok) {
+        throw new Error(res.message || "Failed to send consultation request.");
       }
 
       setInquiryFeedback({
         ok: true,
-        msg: "Your development consultation request has been sent directly to the developer team.",
+        msg: "Your consultation inquiry has been sent to the advisor.",
       });
       setInquiryNotes("");
     } catch (err: any) {
@@ -113,17 +150,26 @@ export default function ProjectDetailPage({ params }: ProjectDetailPageProps) {
     );
   }
 
-  const p = project || {
-    id: projectId,
-    developer_id: "dev-solanova",
-    name: "Residential Development",
-    location: "Addis Ababa, Ethiopia",
-    description:
-      "A modern residential community development featuring verified titles and quality finishes.",
-    status: "active",
-    created_at: new Date().toISOString(),
-    updated_at: new Date().toISOString(),
-  };
+  if (!project) {
+    return (
+      <div className={styles.pageWrapper}>
+        <Navbar />
+        <div style={{ padding: "96px 24px", textAlign: "center", maxWidth: 520, margin: "0 auto" }}>
+          <Building2 size={48} color="#9ca3af" style={{ marginBottom: 16 }} />
+          <h2 style={{ fontSize: "1.4rem", fontWeight: 800, marginBottom: 8 }}>Development Not Found</h2>
+          <p style={{ color: "#6b7280", marginBottom: 24 }}>
+            This development project is either unavailable or inactive.
+          </p>
+          <Link href="/projects" className={styles.backBtn}>
+            <ArrowLeft size={16} />
+            <span>Return to Developments</span>
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  const p = project;
 
   return (
     <div className={styles.pageWrapper}>
@@ -257,9 +303,48 @@ export default function ProjectDetailPage({ params }: ProjectDetailPageProps) {
                 "This residential development features verified title clearance, reinforced concrete construction, and private security access."}
             </p>
             <p className={styles.narrativeText}>
-              All individual residences within this development comply with Sola Properties’ strict
-              quality standards: guaranteed title validity, transparent purchase terms, and direct accredited builder representation.
+              {p.company_name ? `Built by ${p.company_name}. ` : ""}
+              {p.company_description ||
+                "All individual residences within this development comply with Sola Properties' quality standards and transparent purchase terms."}
             </p>
+          </div>
+
+          <div className={styles.narrativeCard} style={{ marginTop: 24 }}>
+            <h3 className={styles.sectionHeading}>
+              Available Units ({projectUnits.length})
+            </h3>
+            {projectUnits.length === 0 ? (
+              <p className={styles.narrativeText}>
+                No active properties are currently listed under this development yet.
+              </p>
+            ) : (
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(240px, 1fr))", gap: 16, marginTop: 12 }}>
+                {projectUnits.map((unit) => (
+                  <Link
+                    key={unit.id}
+                    href={`/properties/${unit.id}`}
+                    style={{
+                      display: "block",
+                      border: "1px solid #e5e7eb",
+                      padding: 14,
+                      textDecoration: "none",
+                      color: "inherit",
+                      backgroundColor: "#ffffff",
+                    }}
+                  >
+                    <div style={{ fontWeight: 700, fontSize: "0.95rem", marginBottom: 4 }}>
+                      {unit.title}
+                    </div>
+                    <div style={{ fontSize: "0.8rem", color: "#6b7280", marginBottom: 8 }}>
+                      {unit.location_name || p.location}
+                    </div>
+                    <div style={{ fontWeight: 800, fontSize: "0.95rem" }}>
+                      {Number(unit.price).toLocaleString()} ETB
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            )}
           </div>
         </div>
 
@@ -300,6 +385,24 @@ export default function ProjectDetailPage({ params }: ProjectDetailPageProps) {
             )}
 
             <form onSubmit={handleInquirySubmit} className={styles.inquiryForm}>
+              {projectUnits.length > 0 && (
+                <div className={styles.formGroup}>
+                  <label className={styles.formLabel}>Select Unit</label>
+                  <select
+                    className={styles.formInput}
+                    value={selectedUnitId}
+                    onChange={(e) => setSelectedUnitId(e.target.value)}
+                    disabled={submittingInquiry}
+                  >
+                    {projectUnits.map((u) => (
+                      <option key={u.id} value={u.id}>
+                        {u.title} ({Number(u.price).toLocaleString()} ETB)
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
               <div className={styles.formGroup}>
                 <label className={styles.formLabel}>Full Legal Name</label>
                 <input

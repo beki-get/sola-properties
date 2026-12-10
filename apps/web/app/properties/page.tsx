@@ -52,7 +52,7 @@ function PropertiesCatalogContent() {
     searchParams.get("location_id") || "all"
   );
   const [searchQuery, setSearchQuery] = useState<string>(
-    searchParams.get("q") || ""
+    searchParams.get("q") || searchParams.get("search") || ""
   );
   const [minBedrooms, setMinBedrooms] = useState<number>(0);
   const [minPrice, setMinPrice] = useState<string>("");
@@ -215,7 +215,10 @@ function PropertiesCatalogContent() {
               className={styles.searchInput}
               placeholder="Search by title, specs, or keyword..."
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                setCurrentPage(1);
+              }}
             />
           </div>
 
@@ -223,7 +226,10 @@ function PropertiesCatalogContent() {
           <select
             className={styles.filterSelect}
             value={selectedLocation}
-            onChange={(e) => setSelectedLocation(e.target.value)}
+            onChange={(e) => {
+              setSelectedLocation(e.target.value);
+              setCurrentPage(1);
+            }}
           >
             <option value="all">All Prime Locations</option>
             {locations.map((loc) => (
@@ -237,7 +243,10 @@ function PropertiesCatalogContent() {
           <select
             className={styles.filterSelect}
             value={minBedrooms}
-            onChange={(e) => setMinBedrooms(Number(e.target.value))}
+            onChange={(e) => {
+              setMinBedrooms(Number(e.target.value));
+              setCurrentPage(1);
+            }}
           >
             <option value={0}>Any Bedrooms</option>
             <option value={1}>1+ Bedrooms</option>
@@ -254,7 +263,10 @@ function PropertiesCatalogContent() {
               className={styles.filterSelect}
               style={{ width: "50%" }}
               value={minPrice}
-              onChange={(e) => setMinPrice(e.target.value)}
+              onChange={(e) => {
+                setMinPrice(e.target.value);
+                setCurrentPage(1);
+              }}
             />
             <input
               type="number"
@@ -262,7 +274,10 @@ function PropertiesCatalogContent() {
               className={styles.filterSelect}
               style={{ width: "50%" }}
               value={maxPrice}
-              onChange={(e) => setMaxPrice(e.target.value)}
+              onChange={(e) => {
+                setMaxPrice(e.target.value);
+                setCurrentPage(1);
+              }}
             />
           </div>
 
@@ -278,7 +293,10 @@ function PropertiesCatalogContent() {
             className={`${styles.categoryPill} ${
               selectedCategory === "all" ? styles.categoryPillActive : ""
             }`}
-            onClick={() => setSelectedCategory("all")}
+            onClick={() => {
+              setSelectedCategory("all");
+              setCurrentPage(1);
+            }}
           >
             All Property Types
           </button>
@@ -289,7 +307,10 @@ function PropertiesCatalogContent() {
               className={`${styles.categoryPill} ${
                 selectedCategory === cat.id ? styles.categoryPillActive : ""
               }`}
-              onClick={() => setSelectedCategory(cat.id)}
+              onClick={() => {
+                setSelectedCategory(cat.id);
+                setCurrentPage(1);
+              }}
             >
               {cat.name}
             </button>

@@ -23,6 +23,7 @@ import {
   Property,
   PropertyCategory,
   PropertyLocation,
+  Project,
   Referral,
   ReferralMessage,
   ReferralFollowUp,
@@ -30,6 +31,7 @@ import {
   Transaction,
   Commission,
   propertyApi,
+  developerApi,
   propertyAuthApi,
   referralApi,
   visitApi,
@@ -67,6 +69,7 @@ export function AgentDeveloperWorkstation({
     description: "",
     category_id: "",
     location_id: "",
+    project_id: "",
     price: 250000,
     size_sqm: 120,
     bedrooms: 2,
@@ -115,6 +118,14 @@ export function AgentDeveloperWorkstation({
   const [commissions, setCommissions] = useState<Commission[]>([]);
   const [commissionSummary, setCommissionSummary] = useState<any>(null);
   const [commLoading, setCommLoading] = useState(false);
+  const [devProjects, setDevProjects] = useState<Project[]>([]);
+  const [rejectLeadModal, setRejectLeadModal] = useState<{
+    id: string;
+    mode: "decision" | "status";
+    label: string;
+  } | null>(null);
+  const [rejectLeadReason, setRejectLeadReason] = useState("");
+  const [rejectLeadSubmitting, setRejectLeadSubmitting] = useState(false);
 
   // Feedback State
   const [feedback, setFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
@@ -177,7 +188,14 @@ export function AgentDeveloperWorkstation({
         setLocations(res.data.locations || res.data.data || []);
       }
     });
-  }, []);
+    if (role === "developer") {
+      developerApi.getProjects().then((res) => {
+        if (res.ok && res.data) {
+          setDevProjects(res.data.projects || res.data.result?.projects || []);
+        }
+      });
+    }
+  }, [role]);
 
   // Tab Data Loader
   useEffect(() => {
@@ -273,9 +291,10 @@ export function AgentDeveloperWorkstation({
             const vRes = await visitApi.getSellerVisits(r.id);
             if (vRes.ok && vRes.data) {
               const vList =
+                (vRes.data as any)?.data?.visits ||
+                (vRes.data as any)?.visits ||
                 (vRes.data as any)?.data?.items ||
                 (vRes.data as any)?.items ||
-                (vRes.data as any)?.visits ||
                 (Array.isArray((vRes.data as any)?.data) ? (vRes.data as any)?.data : []);
               if (Array.isArray(vList)) {
                 allVisits.push(
@@ -345,6 +364,7 @@ export function AgentDeveloperWorkstation({
         description: newProp.description.trim() || undefined,
         category_id: newProp.category_id,
         location_id: newProp.location_id,
+        project_id: role === "developer" && newProp.project_id ? newProp.project_id : undefined,
         price: Number(newProp.price),
         size_sqm: Number(newProp.size_sqm),
         bedrooms: Number(newProp.bedrooms),
@@ -430,33 +450,55 @@ export function AgentDeveloperWorkstation({
   // Referral Lead Actions
   const handleLeadDecision = async (
     referralId: string,
-    decision: "accepted" | "rejected"
+    decision: "accepted" | "rejected",
+    reason?: string
   ) => {
     try {
-      await referralApi.respondReferral(referralId, { decision });
-      setReferrals((prev) =>
-        prev.map((r) =>
-          r.id === referralId
-            ? { ...r, status: decision === "accepted" ? "accepted" : "rejected" }
-            : r
-        )
-      );
-    } catch {
-      // ignore
+      const res = await referralApi.respondReferral(referralId, {
+        decision,
+        reason: reason?.trim() || undefined,
+      });
+      if (res.ok) {
+        setReferrals((prev) =>
+          prev.map((r) =>
+            r.id === referralId
+              ? { ...r, status: decision === "accepted" ? "accepted" : "rejected" }
+              : r
+          )
+        );
+        setFeedback({ ok: true, msg: `Inquiry ${decision}.` });
+        return true;
+      }
+      setFeedback({ ok: false, msg: res.message || "Could not update inquiry." });
+      return false;
+    } catch (err: any) {
+      setFeedback({ ok: false, msg: err.message || "Could not update inquiry." });
+      return false;
     }
   };
 
   const handleLeadStatusChange = async (
     referralId: string,
-    status: any
+    status: any,
+    reason?: string
   ) => {
     try {
-      await referralApi.updateStatus(referralId, { status });
-      setReferrals((prev) =>
-        prev.map((r) => (r.id === referralId ? { ...r, status } : r))
-      );
-    } catch {
-      // ignore
+      const res = await referralApi.updateStatus(referralId, {
+        status,
+        reason: reason?.trim() || undefined,
+      });
+      if (res.ok) {
+        setReferrals((prev) =>
+          prev.map((r) => (r.id === referralId ? { ...r, status } : r))
+        );
+        setFeedback({ ok: true, msg: "Inquiry status updated." });
+        return true;
+      }
+      setFeedback({ ok: false, msg: res.message || "Could not update status." });
+      return false;
+    } catch (err: any) {
+      setFeedback({ ok: false, msg: err.message || "Could not update status." });
+      return false;
     }
   };
 
@@ -483,7 +525,7 @@ export function AgentDeveloperWorkstation({
     e.preventDefault();
     if (!activeLead || !newLeadMsg.trim()) return;
     try {
-      await referralApi.sendMessage(activeLead.id, { message: newLeadMsg.trim() });
+      await referralApi.sendMessage(activeLead.id, { body: newLeadMsg.trim() });
       setNewLeadMsg("");
       const refresh = await referralApi.getMessages(activeLead.id);
       if (refresh.ok && refresh.data) {
@@ -498,7 +540,7 @@ export function AgentDeveloperWorkstation({
     e.preventDefault();
     if (!activeLead || !newFollowUpNote.trim()) return;
     try {
-      await referralApi.createFollowUp(activeLead.id, { notes: newFollowUpNote.trim() });
+      await referralApi.createFollowUp(activeLead.id, { body: newFollowUpNote.trim() });
       setNewFollowUpNote("");
       const refresh = await referralApi.getFollowUps(activeLead.id);
       if (refresh.ok && refresh.data) {
@@ -687,11 +729,18 @@ export function AgentDeveloperWorkstation({
                         <td className={styles.tableTd}>
                           <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                             <Link
+                              href={`/dashboard/properties/${p.id}`}
+                              className={styles.actionBtnPrimary}
+                              style={{ padding: "4px 8px", fontSize: "0.7rem", textDecoration: "none" }}
+                            >
+                              Manage
+                            </Link>
+                            <Link
                               href={`/properties/${p.id}`}
                               className={styles.actionBtnSecondary}
                               style={{ padding: "4px 8px", fontSize: "0.7rem" }}
                             >
-                              View
+                              Preview
                             </Link>
                             {p.status === "active" && (
                               <button
@@ -793,6 +842,24 @@ export function AgentDeveloperWorkstation({
                       </select>
                     </div>
                   </div>
+
+                  {role === "developer" && devProjects.length > 0 && (
+                    <div className={styles.formField}>
+                      <label className={styles.formLabel}>Development Project (Optional)</label>
+                      <select
+                        className={styles.formSelect}
+                        value={newProp.project_id}
+                        onChange={(e) => setNewProp({ ...newProp, project_id: e.target.value })}
+                      >
+                        <option value="">Standalone Listing (No Project)</option>
+                        {devProjects.map((proj) => (
+                          <option key={proj.id} value={proj.id}>
+                            {proj.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
 
                   <div className={styles.formGrid}>
                     <div className={styles.formField}>
@@ -1123,7 +1190,12 @@ export function AgentDeveloperWorkstation({
                           </div>
                         </td>
                         <td className={styles.tableTd}>
-                          {r.property?.title || r.property_title || r.property_id.slice(0, 8)}
+                          <Link
+                            href={`/dashboard/referrals/${r.id}`}
+                            style={{ fontWeight: 700, color: "#0b0b0b", textDecoration: "underline" }}
+                          >
+                            {r.property?.title || r.property_title || r.property_id.slice(0, 8)}
+                          </Link>
                         </td>
                         <td className={styles.tableTd}>
                           <span
@@ -1153,7 +1225,14 @@ export function AgentDeveloperWorkstation({
                               </button>
                               <button
                                 type="button"
-                                onClick={() => handleLeadDecision(r.id, "rejected")}
+                                onClick={() => {
+                                  setRejectLeadReason("");
+                                  setRejectLeadModal({
+                                    id: r.id,
+                                    mode: "decision",
+                                    label: "Decline Inquiry",
+                                  });
+                                }}
                                 className={styles.actionBtnDanger}
                               >
                                 Decline
@@ -1164,7 +1243,19 @@ export function AgentDeveloperWorkstation({
                               className={styles.formSelect}
                               style={{ padding: "4px 8px", fontSize: "0.78rem" }}
                               value={r.status}
-                              onChange={(e) => handleLeadStatusChange(r.id, e.target.value)}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                if (val === "closed_lost") {
+                                  setRejectLeadReason("");
+                                  setRejectLeadModal({
+                                    id: r.id,
+                                    mode: "status",
+                                    label: "Close Inquiry as Lost",
+                                  });
+                                } else {
+                                  handleLeadStatusChange(r.id, val);
+                                }
+                              }}
                             >
                               <option value="accepted">Accepted</option>
                               <option value="in_progress">In Progress</option>
@@ -1175,15 +1266,24 @@ export function AgentDeveloperWorkstation({
                           )}
                         </td>
                         <td className={styles.tableTd}>
-                          <button
-                            type="button"
-                            onClick={() => handleOpenLead(r)}
-                            className={styles.actionBtnSecondary}
-                            style={{ padding: "4px 8px", fontSize: "0.72rem" }}
-                          >
-                            <MessageSquare size={12} />
-                            <span>Notes & Chat</span>
-                          </button>
+                          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                            <button
+                              type="button"
+                              onClick={() => handleOpenLead(r)}
+                              className={styles.actionBtnSecondary}
+                              style={{ padding: "4px 8px", fontSize: "0.72rem" }}
+                            >
+                              <MessageSquare size={12} />
+                              <span>Quick Chat</span>
+                            </button>
+                            <Link
+                              href={`/dashboard/referrals/${r.id}`}
+                              className={styles.actionBtnSecondary}
+                              style={{ padding: "4px 8px", fontSize: "0.72rem", textDecoration: "none" }}
+                            >
+                              <span>Open Room</span>
+                            </Link>
+                          </div>
                         </td>
                       </tr>
                     ))}
@@ -1225,7 +1325,8 @@ export function AgentDeveloperWorkstation({
                   ) : (
                     leadFollowUps.map((fu) => (
                       <div key={fu.id} style={{ fontSize: "0.8rem", marginBottom: 6, borderBottom: "1px solid #edf0f4", paddingBottom: 4 }}>
-                        <span style={{ fontWeight: 700 }}>{fu.author_name || "Advisor"}:</span> {fu.notes}
+                        <span style={{ fontWeight: 700 }}>{fu.author_name || "Advisor"}:</span>{" "}
+                        {fu.body || fu.notes}
                         <div style={{ fontSize: "0.68rem", color: "#8c95a6" }}>
                           {new Date(fu.created_at).toLocaleString()}
                         </div>
@@ -1269,7 +1370,7 @@ export function AgentDeveloperWorkstation({
                         <div style={{ fontWeight: 800, fontSize: "0.72rem" }}>
                           {m.sender_name || m.sender_role}
                         </div>
-                        <div>{m.message}</div>
+                        <div>{m.body || m.message}</div>
                       </div>
                     ))
                   )}
@@ -1455,7 +1556,21 @@ export function AgentDeveloperWorkstation({
             <div style={{ display: "flex", gap: 8 }}>
               <button
                 type="button"
-                onClick={() => setCreateTxModal(true)}
+                onClick={() => {
+                  setCreateTxModal(true);
+                  if (referrals.length === 0) {
+                    referralApi.getMyReferrals().then((res) => {
+                      if (res.ok && res.data) {
+                        const list =
+                          res.data.referrals ||
+                          res.data.items ||
+                          res.data.data ||
+                          (Array.isArray(res.data) ? res.data : []);
+                        setReferrals(Array.isArray(list) ? list : []);
+                      }
+                    });
+                  }
+                }}
                 className={styles.actionBtnPrimary}
               >
                 <Plus size={14} />
@@ -1500,7 +1615,12 @@ export function AgentDeveloperWorkstation({
                     {txPagination.pagedItems.map((t) => (
                       <tr key={t.id} className={styles.tableRow}>
                         <td className={styles.tableTd}>
-                          <strong>{t.property_title || t.property_id}</strong>
+                          <Link
+                            href={`/dashboard/transactions/${t.id}`}
+                            style={{ fontWeight: 700, color: "#0b0b0b", textDecoration: "underline" }}
+                          >
+                            {t.property_title || t.property_id}
+                          </Link>
                         </td>
                         <td className={styles.tableTd}>
                           <strong>{Number(t.sale_amount).toLocaleString()} ETB</strong>
@@ -1555,10 +1675,25 @@ export function AgentDeveloperWorkstation({
                 <form onSubmit={handleCreateTransaction}>
                   <div className={styles.formField}>
                     <label className={styles.formLabel}>Buyer Inquiry / Referral ID</label>
+                    {referrals.length > 0 && (
+                      <select
+                        className={styles.formSelect}
+                        style={{ marginBottom: 8 }}
+                        value={newTx.referralId}
+                        onChange={(e) => setNewTx({ ...newTx, referralId: e.target.value })}
+                      >
+                        <option value="">Choose an active buyer inquiry...</option>
+                        {referrals.map((r) => (
+                          <option key={r.id} value={r.id}>
+                            {(r.buyer_name || "Buyer")} - {(r.property?.title || r.property_title || r.property_id.slice(0, 8))} ({r.status.replace(/_/g, " ")})
+                          </option>
+                        ))}
+                      </select>
+                    )}
                     <input
                       type="text"
                       required
-                      placeholder="Paste Referral ID from the Inquiries tab"
+                      placeholder="Paste or select Referral ID"
                       className={styles.formInput}
                       value={newTx.referralId}
                       onChange={(e) => setNewTx({ ...newTx, referralId: e.target.value })}
@@ -1623,15 +1758,6 @@ export function AgentDeveloperWorkstation({
                 Track your earned commission fees and payouts.
               </p>
             </div>
-            <button
-              type="button"
-              onClick={handleExportCommissions}
-              disabled={exportingCsv}
-              className={styles.actionBtnSecondary}
-            >
-              <Download size={14} />
-              <span>{exportingCsv ? "Exporting..." : "Export CSV"}</span>
-            </button>
           </div>
 
           {/* Commission Summary Cards */}
@@ -1688,13 +1814,16 @@ export function AgentDeveloperWorkstation({
                     {commPagination.pagedItems.map((c: any) => (
                       <tr key={c.id} className={styles.tableRow}>
                         <td className={styles.tableTd}>
-                          <strong>
+                          <Link
+                            href={`/dashboard/commissions/${c.id}`}
+                            style={{ fontWeight: 700, color: "#0b0b0b", textDecoration: "underline" }}
+                          >
                             {c.transactionId
                               ? c.transactionId.slice(0, 8)
                               : c.transaction_id
                               ? c.transaction_id.slice(0, 8)
                               : c.id.slice(0, 8)}
-                          </strong>
+                          </Link>
                         </td>
                         <td className={styles.tableTd}>
                           {Number(c.saleAmount ?? c.sale_amount ?? 0).toLocaleString()} ETB
@@ -1740,6 +1869,81 @@ export function AgentDeveloperWorkstation({
               />
             </>
           )}
+        </div>
+      )}
+      {/* REJECT / CLOSED LOST LEAD MODAL */}
+      {rejectLeadModal && (
+        <div className={styles.modalOverlay}>
+          <div className={styles.modalBox}>
+            <button
+              type="button"
+              className={styles.modalCloseBtn}
+              onClick={() => setRejectLeadModal(null)}
+            >
+              <X size={20} />
+            </button>
+            <h3 className={styles.modalTitle}>{rejectLeadModal.label}</h3>
+            <p className={styles.modalDesc}>
+              Please explain briefly why this inquiry is being declined or closed.
+            </p>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (rejectLeadReason.trim().length < 3) {
+                  setFeedback({
+                    ok: false,
+                    msg: "Please write a short reason (at least 3 characters).",
+                  });
+                  return;
+                }
+                setRejectLeadSubmitting(true);
+                const ok =
+                  rejectLeadModal.mode === "decision"
+                    ? await handleLeadDecision(rejectLeadModal.id, "rejected", rejectLeadReason)
+                    : await handleLeadStatusChange(
+                        rejectLeadModal.id,
+                        "closed_lost",
+                        rejectLeadReason
+                      );
+                setRejectLeadSubmitting(false);
+                if (ok) {
+                  setRejectLeadModal(null);
+                  setRejectLeadReason("");
+                }
+              }}
+            >
+              <div className={styles.formField}>
+                <label className={styles.formLabel}>Reason</label>
+                <textarea
+                  rows={3}
+                  required
+                  minLength={3}
+                  className={styles.formTextarea}
+                  placeholder="e.g. Property is already reserved or buyer budget does not match."
+                  value={rejectLeadReason}
+                  onChange={(e) => setRejectLeadReason(e.target.value)}
+                />
+              </div>
+              <div style={{ display: "flex", gap: 10 }}>
+                <button
+                  type="button"
+                  onClick={() => setRejectLeadModal(null)}
+                  className={styles.actionBtnSecondary}
+                  style={{ flex: 1, justifyContent: "center" }}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={rejectLeadSubmitting}
+                  className={styles.actionBtnDanger}
+                  style={{ flex: 1, justifyContent: "center", padding: "10px 16px" }}
+                >
+                  {rejectLeadSubmitting ? "Saving..." : "Confirm"}
+                </button>
+              </div>
+            </form>
+          </div>
         </div>
       )}
     </div>

@@ -33,7 +33,11 @@ export function NotificationDrawer({ onUnreadChange }: NotificationDrawerProps) 
     try {
       const res = await notificationApi.list();
       if (res.ok && res.data) {
-        const list = res.data.notifications || res.data.data || [];
+        const list =
+          res.data.items ||
+          res.data.notifications ||
+          (Array.isArray(res.data.data) ? res.data.data : []) ||
+          [];
         setNotifications(list);
       }
     } catch {

@@ -26,16 +26,108 @@ import {
   agentApi,
   developerApi,
   notificationApi,
-  NotificationPreference,
+  NotificationPreferenceItem,
 } from "../../lib/api";
 import styles from "./profile.module.css";
+
+const NOTIFICATION_LABELS: Record<string, { label: string; desc: string }> = {
+  referral_assigned: {
+    label: "New Lead Assignments",
+    desc: "When a buyer inquiry or referral is assigned to you.",
+  },
+  referral_reassigned: {
+    label: "Lead Reassignments",
+    desc: "When an administrator reassigns a referral to or from your pipeline.",
+  },
+  referral_accepted: {
+    label: "Advisor Accepted Inquiry",
+    desc: "When an advisor accepts your property inquiry.",
+  },
+  referral_rejected: {
+    label: "Advisor Declined Inquiry",
+    desc: "When an advisor declines a referral.",
+  },
+  referral_status_changed: {
+    label: "Deal Stage Updates",
+    desc: "When a referral moves through progress, agreement, or closing stages.",
+  },
+  referral_message_received: {
+    label: "New Messages",
+    desc: "When you receive a new message on an active inquiry thread.",
+  },
+  property_visit_requested: {
+    label: "Tour Requests",
+    desc: "When a buyer requests a property visit.",
+  },
+  property_visit_scheduled: {
+    label: "Tour Confirmations",
+    desc: "When an advisor schedules or confirms your tour date and location.",
+  },
+  property_visit_updated: {
+    label: "Tour Updates",
+    desc: "When a scheduled property tour time or location changes.",
+  },
+  property_visit_cancelled: {
+    label: "Tour Cancellations",
+    desc: "When a property visit is cancelled.",
+  },
+  property_price_decreased: {
+    label: "Price Drops on Saved Homes",
+    desc: "When a property on your shortlist drops in price.",
+  },
+  property_status_changed: {
+    label: "Saved Property Status Updates",
+    desc: "When a saved listing is marked sold or inactive.",
+  },
+  transaction_status_changed: {
+    label: "Closing Verification Updates",
+    desc: "When a submitted sale is verified or rejected by finance review.",
+  },
+  account_verification_approved: {
+    label: "Verification Approved",
+    desc: "When your agent or developer license verification is approved.",
+  },
+  account_verification_rejected: {
+    label: "Verification Rejected",
+    desc: "When your verification application requires changes.",
+  },
+  account_status_changed: {
+    label: "Account Status Alerts",
+    desc: "When an administrator updates your account access status.",
+  },
+  property_agent_authorized: {
+    label: "Listing Authorization Granted",
+    desc: "When a developer authorizes you to represent a property.",
+  },
+  property_agent_authorization_revoked: {
+    label: "Listing Authorization Revoked",
+    desc: "When your authorization on a listing is revoked.",
+  },
+  transaction_dispute_resolved: {
+    label: "Closing Dispute Resolved",
+    desc: "When a transaction dispute is marked resolved.",
+  },
+  transaction_dispute_rejected: {
+    label: "Closing Dispute Closed",
+    desc: "When a transaction dispute is rejected by review.",
+  },
+  commission_dispute_resolved: {
+    label: "Commission Dispute Resolved",
+    desc: "When a commission dispute is marked resolved.",
+  },
+  commission_dispute_rejected: {
+    label: "Commission Dispute Closed",
+    desc: "When a commission dispute is rejected by review.",
+  },
+};
 
 function ProfileContent() {
   const { user, logout, refreshProfile } = useAuth();
 
-  // Name State
+  // Name & Email State
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
+  const [emailInput, setEmailInput] = useState("");
 
   // Role Form States
   const [buyerPhone, setBuyerPhone] = useState("");
@@ -53,14 +145,12 @@ function ProfileContent() {
   const [devWebsite, setDevWebsite] = useState("");
 
   // Notification Preferences State
-  const [notifInApp, setNotifInApp] = useState(true);
-  const [notifEmail, setNotifEmail] = useState(true);
-  const [notifMarketing, setNotifMarketing] = useState(false);
+  const [notifPrefs, setNotifPrefs] = useState<NotificationPreferenceItem[]>([]);
+  const [savingNotifType, setSavingNotifType] = useState<string | null>(null);
 
   // Status & Feedback
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [savingNotifs, setSavingNotifs] = useState(false);
   const [feedback, setFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
 
   // Auto-dismiss feedback banner after 4 seconds
@@ -81,6 +171,7 @@ function ProfileContent() {
     const nameParts = (user.fullName || "").trim().split(" ");
     setFirstName(nameParts[0] || "");
     setLastName(nameParts.slice(1).join(" ") || "");
+    setEmailInput(user.email || "");
 
     if (user.role === "buyer") {
       buyerApi.getProfile().then((res) => {
@@ -117,15 +208,13 @@ function ProfileContent() {
     notificationApi
       .getPreferences()
       .then((res) => {
-        const prefs = res.data?.preferences || (res.data as any)?.data;
-        if (res.ok && prefs) {
-          setNotifInApp(prefs.in_app_notifications ?? true);
-          setNotifEmail(prefs.email_notifications ?? true);
-          setNotifMarketing(prefs.marketing_notifications ?? false);
+        const prefs = res.data?.preferences || res.data?.data || [];
+        if (res.ok && Array.isArray(prefs)) {
+          setNotifPrefs(prefs);
         }
       })
       .catch(() => {
-        // Keep defaults
+        // Keep empty list
       })
       .finally(() => setLoading(false));
   }, [user]);
@@ -137,14 +226,21 @@ function ProfileContent() {
     setFeedback(null);
 
     try {
-      // 1. Update personal name if changed
-      const currentFirst = (user?.fullName || "").trim().split(" ")[0] || "";
-      const currentLast = (user?.fullName || "").trim().split(" ").slice(1).join(" ") || "";
+      // 1. Update personal name or email if changed
+      const currentFull = (user?.fullName || "").trim();
       const newFullName = `${firstName.trim()} ${lastName.trim()}`.trim();
-      if (newFullName && (firstName.trim() !== currentFirst || lastName.trim() !== currentLast)) {
-        await authApi.updateMe({
-          fullName: newFullName,
+      const newEmail = emailInput.trim();
+      const nameChanged = Boolean(newFullName && newFullName !== currentFull);
+      const emailChanged = Boolean(newEmail && newEmail !== (user?.email || ""));
+
+      if (nameChanged || emailChanged) {
+        const meRes = await authApi.updateMe({
+          ...(nameChanged ? { fullName: newFullName } : {}),
+          ...(emailChanged ? { email: newEmail } : {}),
         });
+        if (!meRes.ok) {
+          throw new Error(meRes.message || "Failed to update account details.");
+        }
       }
 
       // 2. Update role-specific profile details
@@ -182,28 +278,33 @@ function ProfileContent() {
     }
   };
 
-  // Handle Notification Preferences Save
-  const handleSaveNotifications = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setSavingNotifs(true);
+  // Toggle single notification preference type
+  const handleToggleNotification = async (notificationType: string, nextEnabled: boolean) => {
+    setSavingNotifType(notificationType);
     setFeedback(null);
 
     try {
       const res = await notificationApi.updatePreferences({
-        in_app_notifications: notifInApp,
-        email_notifications: notifEmail,
-        marketing_notifications: notifMarketing,
+        notificationType,
+        isEnabled: nextEnabled,
       });
 
       if (!res.ok) {
-        throw new Error(res.message || "Failed to update notification preferences.");
+        throw new Error(res.message || "Failed to update notification preference.");
       }
 
-      setFeedback({ ok: true, msg: "Notification preferences updated successfully." });
+      setNotifPrefs((prev) =>
+        prev.map((item) =>
+          item.notificationType === notificationType
+            ? { ...item, isEnabled: nextEnabled }
+            : item
+        )
+      );
+      setFeedback({ ok: true, msg: "Notification preference updated." });
     } catch (err: any) {
       setFeedback({ ok: false, msg: err.message || "Could not update notification settings." });
     } finally {
-      setSavingNotifs(false);
+      setSavingNotifType(null);
     }
   };
 
@@ -342,6 +443,21 @@ function ProfileContent() {
                   onChange={(e) => setLastName(e.target.value)}
                   disabled={saving}
                 />
+              </div>
+
+              <div className={styles.formGroupFull}>
+                <label className={styles.formLabel}>Email Address</label>
+                <input
+                  type="email"
+                  placeholder="name@example.com"
+                  className={styles.formInput}
+                  value={emailInput}
+                  onChange={(e) => setEmailInput(e.target.value)}
+                  disabled={saving}
+                />
+                <span style={{ fontSize: "0.78rem", color: "#6b7280", marginTop: 4 }}>
+                  Changing your email address will require verifying the new address before signing in again.
+                </span>
               </div>
             </div>
             {user?.role === "buyer" && (
@@ -502,64 +618,46 @@ function ProfileContent() {
           <div className={styles.sectionHeader}>
             <h2 className={styles.sectionTitle}>Notification Preferences</h2>
             <p className={styles.sectionDesc}>
-              Choose which alerts and emails you want to receive for tours, inquiries, and transaction updates.
+              Turn specific alerts on or off. Changes save automatically when switched.
             </p>
           </div>
 
-          <form onSubmit={handleSaveNotifications}>
-            <div className={styles.toggleRow}>
-              <div className={styles.toggleInfo}>
-                <span className={styles.toggleLabel}>In-App Notifications</span>
-                <span className={styles.toggleDesc}>
-                  Receive real-time alerts in the top dashboard bell drawer for tours, leads, and transaction updates.
-                </span>
-              </div>
-              <input
-                type="checkbox"
-                className={styles.toggleCheckbox}
-                checked={notifInApp}
-                onChange={(e) => setNotifInApp(e.target.checked)}
-                disabled={savingNotifs}
-              />
+          {loading ? (
+            <p style={{ color: "#6b7280", fontSize: "0.88rem" }}>Loading preferences...</p>
+          ) : notifPrefs.length === 0 ? (
+            <p style={{ color: "#6b7280", fontSize: "0.88rem" }}>
+              Notification settings are not available right now.
+            </p>
+          ) : (
+            <div>
+              {notifPrefs.map((pref) => {
+                const meta = NOTIFICATION_LABELS[pref.notificationType] || {
+                  label: pref.notificationType.replace(/_/g, " "),
+                  desc: "Receive updates for this activity.",
+                };
+                const busy = savingNotifType === pref.notificationType;
+                return (
+                  <div key={pref.notificationType} className={styles.toggleRow}>
+                    <div className={styles.toggleInfo}>
+                      <span className={styles.toggleLabel} style={{ textTransform: "capitalize" }}>
+                        {meta.label}
+                      </span>
+                      <span className={styles.toggleDesc}>{meta.desc}</span>
+                    </div>
+                    <input
+                      type="checkbox"
+                      className={styles.toggleCheckbox}
+                      checked={pref.isEnabled}
+                      onChange={(e) =>
+                        handleToggleNotification(pref.notificationType, e.target.checked)
+                      }
+                      disabled={busy}
+                    />
+                  </div>
+                );
+              })}
             </div>
-
-            <div className={styles.toggleRow}>
-              <div className={styles.toggleInfo}>
-                <span className={styles.toggleLabel}>Email Notifications</span>
-                <span className={styles.toggleDesc}>
-                  Receive updates for tour confirmations, client inquiries, and transaction progress.
-                </span>
-              </div>
-              <input
-                type="checkbox"
-                className={styles.toggleCheckbox}
-                checked={notifEmail}
-                onChange={(e) => setNotifEmail(e.target.checked)}
-                disabled={savingNotifs}
-              />
-            </div>
-
-            <div className={styles.toggleRow}>
-              <div className={styles.toggleInfo}>
-                <span className={styles.toggleLabel}>Market Reports & Property News</span>
-                <span className={styles.toggleDesc}>
-                  Receive periodic curated reports on emerging prime developments and quarterly property market indices.
-                </span>
-              </div>
-              <input
-                type="checkbox"
-                className={styles.toggleCheckbox}
-                checked={notifMarketing}
-                onChange={(e) => setNotifMarketing(e.target.checked)}
-                disabled={savingNotifs}
-              />
-            </div>
-
-            <button type="submit" className={styles.saveBtn} disabled={savingNotifs}>
-              <Bell size={16} />
-              <span>{savingNotifs ? "Updating..." : "Update Notification Preferences"}</span>
-            </button>
-          </form>
+          )}
         </section>
       </main>
     </div>

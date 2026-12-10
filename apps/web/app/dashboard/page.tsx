@@ -82,7 +82,7 @@ function DashboardContent() {
   const [activeTab, setActiveTab] = useState<string>("overview");
 
   useEffect(() => {
-    if (user?.role === "agent" && user?.status !== "approved") {
+    if ((user?.role === "agent" || user?.role === "developer") && user?.status !== "approved") {
       setActiveTab("verification");
     }
   }, [user?.role, user?.status]);
@@ -150,6 +150,11 @@ function DashboardContent() {
   const [adminProjectsFilter, setAdminProjectsFilter] = useState<"all" | "active" | "inactive">("all");
   const [adminProjectsPage, setAdminProjectsPage] = useState(1);
   const [adminProjectsTotalPages, setAdminProjectsTotalPages] = useState(1);
+  const [adminProjectsTotal, setAdminProjectsTotal] = useState(0);
+  const [inspectApp, setInspectApp] = useState<VerificationSubmission | null>(null);
+  const [rejectAppModal, setRejectAppModal] = useState<VerificationSubmission | null>(null);
+  const [rejectAppReason, setRejectAppReason] = useState("");
+  const [appDocLoadingId, setAppDocLoadingId] = useState<string | null>(null);
 
   // Executive KPI & Overview Metrics
   const [kpiData, setKpiData] = useState<any>(null);
@@ -354,6 +359,7 @@ function DashboardContent() {
       if (res.data.pagination) {
         setAdminProjectsPage(res.data.pagination.page);
         setAdminProjectsTotalPages(res.data.pagination.totalPages || 1);
+        setAdminProjectsTotal(res.data.pagination.total ?? res.data.projects.length);
       }
     }
   };
@@ -367,109 +373,6 @@ function DashboardContent() {
       list.push(item);
     }
     return list;
-  };
-
-  // Save Buyer Profile & Preferences
-  const handleSaveBuyer = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setSubmitting(true);
-    setFormFeedback(null);
-
-    const [profRes, prefRes] = await Promise.all([
-      buyerApi.updateProfile({
-        phoneNumber: buyerProfile.phoneNumber || undefined,
-        preferredContactMethod: buyerProfile.preferredContactMethod || undefined,
-      }),
-      buyerApi.updatePreferences(buyerPrefs),
-    ]);
-
-    setSubmitting(false);
-    if (!profRes.ok && !prefRes.ok) {
-      setFormFeedback({
-        type: "error",
-        message: profRes.message || prefRes.message || "Failed to update profile",
-      });
-    } else {
-      if (profRes.ok && profRes.data?.profile) {
-        setBuyerProfile(profRes.data.profile);
-      }
-      if (prefRes.ok && prefRes.data?.preferences) {
-        setBuyerPrefs((prev) => ({ ...prev, ...prefRes.data!.preferences }));
-      }
-      setProfileSynced(true);
-      setFormFeedback({
-        type: "success",
-        message: "Buyer contact profile and property preferences saved successfully!",
-      });
-    }
-  };
-
-  // Save Agent Profile
-  const handleSaveAgent = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setSubmitting(true);
-    setFormFeedback(null);
-
-    const res = await agentApi.updateProfile({
-      phone_number: agentProfile.phone_number || undefined,
-      agency_name: agentProfile.agency_name || undefined,
-      bio: agentProfile.bio || undefined,
-      years_of_experience: Number(agentProfile.years_of_experience) || undefined,
-    });
-
-    setSubmitting(false);
-    if (!res.ok) {
-      setFormFeedback({ type: "error", message: res.message || "Failed to update agent credentials" });
-    } else {
-      const saved = res.data?.profile || (res.data as any)?.data;
-      if (saved) {
-        setAgentProfile((prev) => ({ ...prev, ...saved }));
-        setProfileSynced(true);
-      }
-      setFormFeedback({ type: "success", message: "Agent credentials updated successfully!" });
-    }
-  };
-
-  // Save Developer Profile
-  const handleSaveDeveloper = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setSubmitting(true);
-    setFormFeedback(null);
-
-    const res = await developerApi.updateProfile({
-      company_name: developerProfile.company_name.trim(),
-      company_description: developerProfile.company_description?.trim() || undefined,
-      contact_phone: developerProfile.contact_phone.trim(),
-      business_address: developerProfile.business_address.trim(),
-      website_url: developerProfile.website_url?.trim() || undefined,
-    });
-
-    setSubmitting(false);
-    if (!res.ok) {
-      setFormFeedback({
-        type: "error",
-        message: res.message || "Failed to update developer profile",
-      });
-    } else {
-      const prof =
-        res.data?.profile ||
-        (res.data as any)?.data?.profile ||
-        (res.data as any)?.data;
-      if (prof && typeof prof === "object") {
-        setDeveloperProfile({
-          company_name: prof.company_name || developerProfile.company_name,
-          company_description: prof.company_description ?? developerProfile.company_description,
-          contact_phone: prof.contact_phone || developerProfile.contact_phone,
-          business_address: prof.business_address || developerProfile.business_address,
-          website_url: prof.website_url ?? developerProfile.website_url,
-        });
-        setProfileSynced(true);
-      }
-      setFormFeedback({
-        type: "success",
-        message: "Developer corporate profile updated successfully!",
-      });
-    }
   };
 
   // Create Project (Developer)
@@ -665,7 +568,8 @@ function DashboardContent() {
       {/* Main Content */}
       <main className={styles.dashMain}>
         {/* Account Status Notice (shown only when action is needed or under review) */}
-        {status !== "approved" && !(role === "agent" && verificationHistory.length === 0) && (
+        {status !== "approved" &&
+          !((role === "agent" || role === "developer") && verificationHistory.length === 0) && (
           <section
             className={`${styles.statusBanner} ${
               status === "rejected"
@@ -707,7 +611,7 @@ function DashboardContent() {
 
         {/* FE-006: Role-Based Tab Navigation */}
         <nav className={styles.tabNav}>
-          {role === "agent" && status !== "approved" ? (
+          {(role === "agent" || role === "developer") && status !== "approved" ? (
             <button
               type="button"
               className={`${styles.tabBtn} ${styles.tabBtnActive}`}
@@ -879,6 +783,15 @@ function DashboardContent() {
               >
                 Pending Listings
               </button>
+              {role === "admin" && (
+                <button
+                  type="button"
+                  className={`${styles.tabBtn} ${activeTab === "admin" ? styles.tabBtnActive : ""}`}
+                  onClick={() => setActiveTab("admin")}
+                >
+                  Verification Queue
+                </button>
+              )}
               <button
                 type="button"
                 className={`${styles.tabBtn} ${activeTab === "admin-referrals" ? styles.tabBtnActive : ""}`}
@@ -1049,7 +962,10 @@ function DashboardContent() {
                       {kpiData?.properties?.total ?? kpiData?.total_properties ?? 0}
                     </span>
                     <span className={styles.kpiSubtext}>
-                      {kpiData?.properties?.byStatus?.approved ?? 0} approved active
+                      {kpiData?.properties?.byStatus?.active ??
+                        kpiData?.properties?.byStatus?.approved ??
+                        0}{" "}
+                      approved active
                     </span>
                   </div>
 
@@ -1060,7 +976,10 @@ function DashboardContent() {
                   >
                     <span className={styles.kpiLabel}>Pending Review Queue</span>
                     <span className={styles.kpiValue} style={{ color: "#d97706" }}>
-                      {kpiData?.properties?.byStatus?.pending ?? kpiData?.pending_properties ?? 0}
+                      {kpiData?.properties?.byStatus?.pending_approval ??
+                        kpiData?.properties?.byStatus?.pending ??
+                        kpiData?.pending_properties ??
+                        0}
                     </span>
                     <span className={styles.kpiSubtext} style={{ color: "#d97706", fontWeight: 700 }}>
                       Listings awaiting audit → Click to review
@@ -1711,13 +1630,22 @@ function DashboardContent() {
                           {new Date(proj.created_at).toLocaleDateString()}
                         </span>
 
-                        <button
-                          type="button"
-                          className={styles.actionBtnSmall}
-                          onClick={() => handleToggleProjectStatus(proj.id, proj.status)}
-                        >
-                          {proj.status === "active" ? "Set Inactive" : "Set Active"}
-                        </button>
+                        <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                          <Link
+                            href={`/dashboard/projects/${proj.id}`}
+                            className={styles.actionBtnSmall}
+                            style={{ textDecoration: "none" }}
+                          >
+                            Open Project
+                          </Link>
+                          <button
+                            type="button"
+                            className={styles.actionBtnSmall}
+                            onClick={() => handleToggleProjectStatus(proj.id, proj.status)}
+                          >
+                            {proj.status === "active" ? "Set Inactive" : "Set Active"}
+                          </button>
+                        </div>
                       </div>
                     </div>
                   ))}
@@ -1808,7 +1736,7 @@ function DashboardContent() {
 
             <Pagination
               currentPage={adminProjectsPage}
-              totalItems={Math.max(adminProjects.length, adminProjectsTotalPages * 10)}
+              totalItems={adminProjectsTotal || Math.max(adminProjects.length, adminProjectsTotalPages * 10)}
               pageSize={10}
               onPageChange={(p) => loadAdminProjects(p, adminProjectsFilter)}
               itemName="platform projects"
@@ -1863,6 +1791,23 @@ function DashboardContent() {
                     }
                   />
                 </div>
+              </div>
+
+              <div className={styles.formField}>
+                <label className={styles.formLabel}>Trading / Agency / Developer Name (Optional)</label>
+                <input
+                  type="text"
+                  maxLength={150}
+                  placeholder="Optional trade or agency name"
+                  className={styles.formInput}
+                  value={verificationForm.businessName}
+                  onChange={(e) =>
+                    setVerificationForm({
+                      ...verificationForm,
+                      businessName: e.target.value,
+                    })
+                  }
+                />
               </div>
 
               <div className={styles.formGrid2}>
@@ -1957,32 +1902,75 @@ function DashboardContent() {
                       <th>Entity Name</th>
                       <th>License Number</th>
                       <th>Submitted Date</th>
+                      <th>Documents</th>
                       <th>Status</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {verificationHistoryPagination.pagedItems.map((item) => (
-                      <tr key={item.id}>
-                        <td style={{ fontWeight: 700 }}>{item.legalName}</td>
-                        <td>{item.registrationNumber}</td>
-                        <td>
-                          {item.createdAt ? new Date(item.createdAt).toLocaleDateString() : "Recent"}
-                        </td>
-                        <td>
-                          <span
-                            className={`${styles.statusPill} ${
-                              item.status === "approved"
-                                ? styles.statusApproved
-                                : item.status === "rejected"
-                                ? styles.statusRejected
-                                : styles.statusPending
-                            }`}
-                          >
-                            {item.status}
-                          </span>
-                        </td>
-                      </tr>
-                    ))}
+                    {verificationHistoryPagination.pagedItems.map((item) => {
+                      const entityName = item.legal_name || item.legalName || item.business_name || item.businessName || "—";
+                      const regNumber = item.registration_number || item.registrationNumber || "—";
+                      const submittedAt = item.submitted_at || item.created_at || item.createdAt;
+                      const rejectionNote = item.rejection_reason || item.reviewRemarks;
+                      return (
+                        <tr key={item.id}>
+                          <td style={{ fontWeight: 700 }}>{entityName}</td>
+                          <td>{regNumber}</td>
+                          <td>
+                            {submittedAt ? new Date(submittedAt).toLocaleDateString() : "Recent"}
+                          </td>
+                          <td>
+                            {item.documents && item.documents.length > 0 ? (
+                              <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                                {item.documents.map((doc) => (
+                                  <button
+                                    key={doc.id}
+                                    type="button"
+                                    className={styles.actionBtnSmall}
+                                    disabled={appDocLoadingId === doc.id}
+                                    onClick={async () => {
+                                      setAppDocLoadingId(doc.id);
+                                      const res = await verificationApi.getDocumentUrl(item.id, doc.id);
+                                      setAppDocLoadingId(null);
+                                      if (res.ok && res.data?.url) {
+                                        window.open(res.data.url, "_blank", "noopener,noreferrer");
+                                      } else {
+                                        setFormFeedback({
+                                          type: "error",
+                                          message: res.message || "Could not open document link.",
+                                        });
+                                      }
+                                    }}
+                                  >
+                                    {doc.original_filename || "View Doc"}
+                                  </button>
+                                ))}
+                              </div>
+                            ) : (
+                              <span style={{ color: "#9ca3af", fontSize: "0.78rem" }}>None</span>
+                            )}
+                          </td>
+                          <td>
+                            <span
+                              className={`${styles.statusPill} ${
+                                item.status === "approved"
+                                  ? styles.statusApproved
+                                  : item.status === "rejected"
+                                  ? styles.statusRejected
+                                  : styles.statusPending
+                              }`}
+                            >
+                              {item.status}
+                            </span>
+                            {rejectionNote && (
+                              <div style={{ fontSize: "0.74rem", color: "#991b1b", marginTop: 4 }}>
+                                Reason: {rejectionNote}
+                              </div>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
                 <Pagination
@@ -1998,13 +1986,13 @@ function DashboardContent() {
         )}
 
         {/* TAB: ADMIN DECISION PORTAL */}
-        {(role === "admin" || role === "finance_admin") && activeTab === "admin" && (
+        {role === "admin" && activeTab === "admin" && (
           <div className={styles.cardBox}>
             <div className={styles.cardHeader}>
               <span className={styles.cardPretitle}>Administrator Console</span>
               <h3 className={styles.cardTitle}>Pending Verification Applications</h3>
               <p className={styles.cardDesc}>
-                Review submissions and approve or reject broker/developer accounts.
+                Review submitted identity and license documents before approving accounts.
               </p>
             </div>
 
@@ -2013,102 +2001,118 @@ function DashboardContent() {
             ) : (
               <>
                 <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-                  {adminRequestsPagination.pagedItems.map((req) => (
-                    <div
-                      key={req.id}
-                      style={{
-                        border: "1px solid #e2e6ec",
-                        padding: 24,
-                        display: "flex",
-                        justifyContent: "space-between",
-                        alignItems: "center",
-                      }}
-                    >
-                      <div>
-                        <h4 style={{ fontSize: "1.1rem", fontWeight: 800, margin: 0 }}>
-                          {req.legalName}
-                        </h4>
-                        <p style={{ fontSize: "0.85rem", color: "#6a717e", margin: "4px 0" }}>
-                          Reg: {req.registrationNumber} • Phone: {req.contactPhone}
-                        </p>
-                        <span style={{ fontSize: "0.8rem", color: "#8c95a6" }}>
-                          Address: {req.businessAddress}
-                        </span>
-                      </div>
+                  {adminRequestsPagination.pagedItems.map((req) => {
+                    const legalName = req.legal_name || req.legalName || "Applicant";
+                    const regNumber = req.registration_number || req.registrationNumber || "—";
+                    const contactPhone = req.contact_phone || req.contactPhone || "—";
+                    const businessAddress = req.business_address || req.businessAddress || "—";
+                    const applicantName = req.applicant_full_name || req.applicant_email;
+                    return (
+                      <div
+                        key={req.id}
+                        style={{
+                          border: "1px solid #e2e6ec",
+                          padding: 24,
+                          display: "flex",
+                          justifyContent: "space-between",
+                          alignItems: "center",
+                          gap: 16,
+                          flexWrap: "wrap",
+                        }}
+                      >
+                        <div>
+                          <h4 style={{ fontSize: "1.1rem", fontWeight: 800, margin: 0 }}>
+                            {legalName}{" "}
+                            {req.applicant_role && (
+                              <span style={{ fontSize: "0.75rem", fontWeight: 600, color: "#6a717e" }}>
+                                ({req.applicant_role})
+                              </span>
+                            )}
+                          </h4>
+                          {applicantName && (
+                            <p style={{ fontSize: "0.82rem", color: "#374151", margin: "4px 0 0" }}>
+                              Applicant: {req.applicant_full_name || "Account"}{" "}
+                              {req.applicant_email ? `• ${req.applicant_email}` : ""}
+                            </p>
+                          )}
+                          <p style={{ fontSize: "0.85rem", color: "#6a717e", margin: "4px 0" }}>
+                            License: {regNumber} • Phone: {contactPhone}
+                          </p>
+                          <span style={{ fontSize: "0.8rem", color: "#8c95a6" }}>
+                            Address: {businessAddress}
+                          </span>
+                        </div>
 
-                      <div style={{ display: "flex", gap: 10 }}>
-                        <button
-                          type="button"
-                          style={{
-                            padding: "8px 18px",
-                            background: "#10b981",
-                            color: "#fff",
-                            fontWeight: 700,
-                            border: "none",
-                            cursor: "pointer",
-                          }}
-                          onClick={async () => {
-                            const res = await adminApi.decision(req.id, { decision: "approved" });
-                            if (res.ok) {
-                              setFormFeedback({
-                                type: "success",
-                                message: `Application ${req.legalName} approved!`,
-                              });
-                            } else {
-                              setFormFeedback({
-                                type: "error",
-                                message: res.message || "Failed to approve application.",
-                              });
-                            }
-                            const refreshed = await adminApi.getPendingApplications();
-                            const reqs = refreshed.data?.requests || refreshed.data?.data || [];
-                            if (Array.isArray(reqs)) setAdminRequests(reqs);
-                          }}
-                        >
-                          Approve
-                        </button>
+                        <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+                          <button
+                            type="button"
+                            className={styles.actionBtnSmall}
+                            onClick={async () => {
+                              const res = await adminApi.getDetails(req.id);
+                              if (res.ok && res.data) {
+                                setInspectApp(res.data.request || res.data.data || req);
+                              } else {
+                                setFormFeedback({
+                                  type: "error",
+                                  message: res.message || "Could not load verification documents.",
+                                });
+                              }
+                            }}
+                          >
+                            View Docs
+                          </button>
+                          <button
+                            type="button"
+                            style={{
+                              padding: "8px 18px",
+                              background: "#10b981",
+                              color: "#fff",
+                              fontWeight: 700,
+                              border: "none",
+                              cursor: "pointer",
+                            }}
+                            onClick={async () => {
+                              const res = await adminApi.decision(req.id, { decision: "approved" });
+                              if (res.ok) {
+                                setFormFeedback({
+                                  type: "success",
+                                  message: `Application ${legalName} approved!`,
+                                });
+                              } else {
+                                setFormFeedback({
+                                  type: "error",
+                                  message: res.message || "Failed to approve application.",
+                                });
+                              }
+                              const refreshed = await adminApi.getPendingApplications();
+                              const reqs = refreshed.data?.requests || refreshed.data?.data || [];
+                              if (Array.isArray(reqs)) setAdminRequests(reqs);
+                            }}
+                          >
+                            Approve
+                          </button>
 
-                        <button
-                          type="button"
-                          style={{
-                            padding: "8px 18px",
-                            background: "#ef4444",
-                            color: "#fff",
-                            fontWeight: 700,
-                            border: "none",
-                            cursor: "pointer",
-                          }}
-                          onClick={async () => {
-                            const reason = window.prompt(
-                              "Enter rejection reason for this applicant:",
-                              "Documentation insufficient or invalid license number."
-                            );
-                            if (!reason) return;
-                            const res = await adminApi.decision(req.id, {
-                              decision: "rejected",
-                              rejectionReason: reason,
-                            });
-                            if (res.ok) {
-                              setFormFeedback({
-                                type: "success",
-                                message: `Application ${req.legalName} rejected.`,
-                              });
-                            } else {
-                              setFormFeedback({
-                                type: "error",
-                                message: res.message || "Failed to reject application.",
-                              });
-                            }
-                            const refreshed = await adminApi.getPendingApplications();
-                            const reqs = refreshed.data?.requests || refreshed.data?.data || [];
-                            if (Array.isArray(reqs)) setAdminRequests(reqs);
-                          }}
-                        >
-                          Reject
-                        </button>
+                          <button
+                            type="button"
+                            style={{
+                              padding: "8px 18px",
+                              background: "#ef4444",
+                              color: "#fff",
+                              fontWeight: 700,
+                              border: "none",
+                              cursor: "pointer",
+                            }}
+                            onClick={() => {
+                              setRejectAppReason("");
+                              setRejectAppModal(req);
+                            }}
+                          >
+                            Reject
+                          </button>
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
                 <Pagination
                   currentPage={adminRequestsPagination.page}
@@ -2119,6 +2123,183 @@ function DashboardContent() {
                 />
               </>
             )}
+          </div>
+        )}
+
+        {/* INSPECT VERIFICATION DOCUMENTS MODAL */}
+        {inspectApp && (
+          <div className={styles.modalOverlay}>
+            <div className={styles.modalCard}>
+              <div className={styles.modalHeader}>
+                <h3 className={styles.modalTitle}>
+                  {inspectApp.legal_name || inspectApp.legalName || "Verification Application"}
+                </h3>
+                <button
+                  type="button"
+                  className={styles.modalCloseBtn}
+                  onClick={() => setInspectApp(null)}
+                >
+                  <X size={20} />
+                </button>
+              </div>
+              <div style={{ fontSize: "0.85rem", color: "#4b5563", marginBottom: 16 }}>
+                <p style={{ margin: "4px 0" }}>
+                  <strong>License / Reg #:</strong>{" "}
+                  {inspectApp.registration_number || inspectApp.registrationNumber || "—"}
+                </p>
+                <p style={{ margin: "4px 0" }}>
+                  <strong>Address:</strong>{" "}
+                  {inspectApp.business_address || inspectApp.businessAddress || "—"}
+                </p>
+                <p style={{ margin: "4px 0" }}>
+                  <strong>Phone:</strong>{" "}
+                  {inspectApp.contact_phone || inspectApp.contactPhone || "—"}
+                </p>
+                {inspectApp.notes && (
+                  <p style={{ margin: "4px 0" }}>
+                    <strong>Notes:</strong> {inspectApp.notes}
+                  </p>
+                )}
+              </div>
+              <h4 style={{ fontSize: "0.9rem", fontWeight: 800, marginBottom: 8 }}>
+                Uploaded Certificates
+              </h4>
+              {inspectApp.documents && inspectApp.documents.length > 0 ? (
+                <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                  {inspectApp.documents.map((doc) => (
+                    <div
+                      key={doc.id}
+                      style={{
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                        border: "1px solid #e5e7eb",
+                        padding: "8px 12px",
+                      }}
+                    >
+                      <span style={{ fontSize: "0.84rem", fontWeight: 600 }}>
+                        {doc.original_filename || doc.mime_type || "Document"}
+                      </span>
+                      <button
+                        type="button"
+                        className={styles.actionBtnSmall}
+                        disabled={appDocLoadingId === doc.id}
+                        onClick={async () => {
+                          setAppDocLoadingId(doc.id);
+                          const res = await adminApi.getVerificationDocumentUrl(inspectApp.id, doc.id);
+                          setAppDocLoadingId(null);
+                          if (res.ok && res.data?.url) {
+                            window.open(res.data.url, "_blank", "noopener,noreferrer");
+                          } else {
+                            setFormFeedback({
+                              type: "error",
+                              message: res.message || "Could not load document URL.",
+                            });
+                          }
+                        }}
+                      >
+                        {appDocLoadingId === doc.id ? "Loading..." : "Open File"}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p style={{ color: "#9ca3af", fontSize: "0.84rem" }}>
+                  No supporting documents attached.
+                </p>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* REJECT VERIFICATION APPLICATION MODAL */}
+        {rejectAppModal && (
+          <div className={styles.modalOverlay}>
+            <div className={styles.modalCard}>
+              <div className={styles.modalHeader}>
+                <h3 className={styles.modalTitle}>Reject Verification Application</h3>
+                <button
+                  type="button"
+                  className={styles.modalCloseBtn}
+                  onClick={() => setRejectAppModal(null)}
+                >
+                  <X size={20} />
+                </button>
+              </div>
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  if (!rejectAppReason.trim()) {
+                    setFormFeedback({
+                      type: "error",
+                      message: "Please provide a clear rejection reason.",
+                    });
+                    return;
+                  }
+                  setSubmitting(true);
+                  const res = await adminApi.decision(rejectAppModal.id, {
+                    decision: "rejected",
+                    rejectionReason: rejectAppReason.trim(),
+                  });
+                  setSubmitting(false);
+                  const legalName =
+                    rejectAppModal.legal_name || rejectAppModal.legalName || "Applicant";
+                  if (res.ok) {
+                    setFormFeedback({
+                      type: "success",
+                      message: `Application ${legalName} rejected.`,
+                    });
+                    setRejectAppModal(null);
+                    const refreshed = await adminApi.getPendingApplications();
+                    const reqs = refreshed.data?.requests || refreshed.data?.data || [];
+                    if (Array.isArray(reqs)) setAdminRequests(reqs);
+                  } else {
+                    setFormFeedback({
+                      type: "error",
+                      message: res.message || "Failed to reject application.",
+                    });
+                  }
+                }}
+              >
+                <div className={styles.formField}>
+                  <label className={styles.formLabel}>
+                    Reason for{" "}
+                    {rejectAppModal.legal_name || rejectAppModal.legalName || "Applicant"}
+                  </label>
+                  <textarea
+                    rows={3}
+                    required
+                    className={styles.formTextarea}
+                    placeholder="Explain what license or document needs to be resubmitted..."
+                    value={rejectAppReason}
+                    onChange={(e) => setRejectAppReason(e.target.value)}
+                  />
+                </div>
+                <div style={{ display: "flex", justifyContent: "flex-end", gap: 10 }}>
+                  <button
+                    type="button"
+                    className={styles.actionBtnSmall}
+                    onClick={() => setRejectAppModal(null)}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={submitting}
+                    style={{
+                      padding: "8px 18px",
+                      background: "#ef4444",
+                      color: "#fff",
+                      fontWeight: 700,
+                      border: "none",
+                      cursor: "pointer",
+                    }}
+                  >
+                    {submitting ? "Submitting..." : "Confirm Rejection"}
+                  </button>
+                </div>
+              </form>
+            </div>
           </div>
         )}
       </main>

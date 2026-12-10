@@ -70,6 +70,12 @@ export default function PropertyDetailPage() {
     msg: string;
   } | null>(null);
 
+  // Compare Picker Modal
+  const [compareOpen, setCompareOpen] = useState(false);
+  const [compareCandidates, setCompareCandidates] = useState<Property[]>([]);
+  const [comparePickedIds, setComparePickedIds] = useState<string[]>([]);
+  const [compareLoading, setCompareLoading] = useState(false);
+
   useEffect(() => {
     if (!propertyId) return;
 
@@ -197,9 +203,13 @@ export default function PropertyDetailPage() {
       router.push(`/login?redirect=/properties/${propertyId}`);
       return;
     }
+    if (user?.role !== "buyer") {
+      setTourStatus({ ok: false, msg: "Only buyer accounts can request property tours." });
+      return;
+    }
 
-    if (!tourDate) {
-      setTourStatus({ ok: false, msg: "Please select a tour date and time in the future." });
+    if (!tourDate || new Date(tourDate).getTime() <= Date.now()) {
+      setTourStatus({ ok: false, msg: "Please choose a tour date and time in the future." });
       return;
     }
 
@@ -207,7 +217,59 @@ export default function PropertyDetailPage() {
     setTourSubmitting(true);
     setTourStatus(null);
     try {
+      const refsRes = await referralApi.getBuyerReferrals();
+      const myRefs = refsRes.ok
+        ? refsRes.data?.referrals || refsRes.data?.items || refsRes.data?.data || []
+        : [];
+      const openForProp = Array.isArray(myRefs)
+        ? myRefs.find(
+            (r) =>
+              r.property_id === propertyId &&
+              r.status !== "closed_won" &&
+              r.status !== "closed_lost"
+          )
+        : undefined;
+
+      let targetReferralId: string | undefined = openForProp?.id;
+      let targetStatus = openForProp?.status;
+
+      if (!openForProp) {
+        const createdRef = await referralApi.createReferral({
+          propertyId,
+          message:
+            tourNotes.trim() ||
+            `Requesting a private property tour on ${new Date(tourDate).toLocaleString()}.`,
+        });
+        if (!createdRef.ok) {
+          setTourStatus({
+            ok: false,
+            msg: createdRef.message || "Could not start a tour inquiry for this property.",
+          });
+          return;
+        }
+        const newRef = createdRef.data?.referral || createdRef.data?.data;
+        targetReferralId = newRef?.id;
+        targetStatus = newRef?.status;
+      }
+
+      if (!targetReferralId) {
+        setTourStatus({
+          ok: false,
+          msg: "Could not link your tour request to an inquiry. Please try inquiring first.",
+        });
+        return;
+      }
+
+      if (targetStatus === "assigned" || targetStatus === "rejected") {
+        setTourStatus({
+          ok: true,
+          msg: "Your tour inquiry is saved and waiting for an advisor to accept it. Once accepted, you can propose a tour time from your Dashboard > Inquiries page.",
+        });
+        return;
+      }
+
       const res = await visitApi.createBuyerVisitRequest({
+        referralId: targetReferralId,
         requestedAt: isoDate,
         location: tourLocation.trim() || property?.location_name || property?.address || "On-Site Tour",
         notes: tourNotes.trim() || undefined,
@@ -238,6 +300,26 @@ export default function PropertyDetailPage() {
     }
   };
 
+  const handleOpenCompare = async () => {
+    setCompareOpen(true);
+    setCompareLoading(true);
+    try {
+      const res = await propertyApi.listPublic({ limit: 20, sort: "newest" });
+      const list =
+        res.data?.properties ||
+        res.data?.items ||
+        res.data?.data ||
+        (Array.isArray(res.data) ? res.data : []);
+      if (Array.isArray(list)) {
+        setCompareCandidates(list.filter((item) => item.id !== propertyId));
+      }
+    } catch {
+      // keep existing candidates
+    } finally {
+      setCompareLoading(false);
+    }
+  };
+
   const handleShare = () => {
     if (typeof window !== "undefined") {
       navigator.clipboard.writeText(window.location.href);
@@ -246,7 +328,15 @@ export default function PropertyDetailPage() {
   };
 
   // Live photo URLs from backend
-  const photoUrls: string[] = images.map((img) => img.image_url);
+  const rawPhotoUrls = images
+    .map((img) => img.url || img.image_url)
+    .filter((u): u is string => Boolean(u));
+  const photoUrls: string[] =
+    rawPhotoUrls.length > 0
+      ? rawPhotoUrls
+      : property?.primary_image_url
+      ? [property.primary_image_url]
+      : [];
 
   if (loading) {
     return (
@@ -322,14 +412,15 @@ export default function PropertyDetailPage() {
             <Share2 size={13} />
             <span>Share</span>
           </button>
-          <Link
-            href={`/properties/compare?ids=${property.id}`}
+          <button
+            type="button"
+            onClick={handleOpenCompare}
             className={styles.secondaryCtaBtn}
-            style={{ height: 34, padding: "0 12px", margin: 0, fontSize: "0.78rem", textDecoration: "none" }}
+            style={{ height: 34, padding: "0 12px", margin: 0, fontSize: "0.78rem" }}
           >
             <Columns2 size={13} />
             <span>Compare</span>
-          </Link>
+          </button>
         </div>
       </div>
 
@@ -687,6 +778,90 @@ export default function PropertyDetailPage() {
                 </span>
               </button>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* COMPARE PICKER MODAL */}
+      {compareOpen && (
+        <div className={styles.modalOverlay}>
+          <div className={styles.modalBox}>
+            <button
+              className={styles.modalCloseBtn}
+              onClick={() => setCompareOpen(false)}
+            >
+              <X size={20} />
+            </button>
+            <h3 className={styles.modalTitle}>Compare With Other Properties</h3>
+            <p className={styles.modalDesc}>
+              Choose 1 to 3 other active properties to compare side-by-side with <strong>{property.title}</strong>.
+            </p>
+
+            {compareLoading ? (
+              <div style={{ padding: 24, textAlign: "center", color: "#6b7280" }}>
+                Loading available properties...
+              </div>
+            ) : compareCandidates.length === 0 ? (
+              <div style={{ padding: 24, textAlign: "center", color: "#6b7280" }}>
+                No other active properties available to compare right now.
+              </div>
+            ) : (
+              <div style={{ maxHeight: 280, overflowY: "auto", display: "flex", flexDirection: "column", gap: 8, marginBottom: 18 }}>
+                {compareCandidates.map((cand) => {
+                  const checked = comparePickedIds.includes(cand.id);
+                  return (
+                    <label
+                      key={cand.id}
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        gap: 12,
+                        padding: "10px 12px",
+                        border: checked ? "1px solid #000000" : "1px solid #e5e7eb",
+                        backgroundColor: checked ? "#f8fafc" : "#ffffff",
+                        cursor: "pointer",
+                      }}
+                    >
+                      <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => {
+                            setComparePickedIds((prev) => {
+                              if (prev.includes(cand.id)) {
+                                return prev.filter((id) => id !== cand.id);
+                              }
+                              if (prev.length >= 3) return prev;
+                              return [...prev, cand.id];
+                            });
+                          }}
+                        />
+                        <div>
+                          <div style={{ fontWeight: 700, fontSize: "0.88rem" }}>{cand.title}</div>
+                          <div style={{ fontSize: "0.75rem", color: "#6b7280" }}>
+                            {cand.location_name || "Addis Ababa"} &bull; {Number(cand.price).toLocaleString()} ETB
+                          </div>
+                        </div>
+                      </div>
+                    </label>
+                  );
+                })}
+              </div>
+            )}
+
+            <button
+              type="button"
+              className={styles.modalSubmitBtn}
+              disabled={comparePickedIds.length === 0}
+              onClick={() => {
+                router.push(`/properties/compare?ids=${[property.id, ...comparePickedIds].join(",")}`);
+              }}
+            >
+              <span>
+                Compare Selected ({comparePickedIds.length + 1} Properties)
+              </span>
+            </button>
           </div>
         </div>
       )}
