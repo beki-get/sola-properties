@@ -372,6 +372,11 @@ export async function updateUserStatus(
       nextStatus = "suspended";
     } else if (requested === "deactivate") {
       nextStatus = "deactivated";
+    } else if (targetUser.role === "agent" || targetUser.role === "developer") {
+      const latestVerificationStatus =
+        await findLatestVerificationRequestStatus(targetUser.id, client);
+      nextStatus =
+        latestVerificationStatus === "approved" ? "approved" : "pending";
     } else {
       nextStatus = "approved";
     }

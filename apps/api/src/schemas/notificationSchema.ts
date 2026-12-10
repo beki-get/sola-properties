@@ -55,6 +55,10 @@ export const NOTIFICATION_TYPES = [
   "account_status_changed",
   "property_agent_authorized",
   "property_agent_authorization_revoked",
+  "transaction_dispute_resolved",
+  "transaction_dispute_rejected",
+  "commission_dispute_resolved",
+  "commission_dispute_rejected",
 ] as const;
 
 export const notificationPreferenceUpdateSchema = z

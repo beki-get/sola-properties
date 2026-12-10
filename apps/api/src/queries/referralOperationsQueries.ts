@@ -60,6 +60,7 @@ async function getAssignedReferral(
   referralId: string,
   sellerId: string,
   client: typeof pool | any = pool,
+  allowClosed = false,
 ) {
   const result = await client.query(
     `SELECT id, buyer_id, assigned_to, status
@@ -86,7 +87,7 @@ async function getAssignedReferral(
     );
   }
 
-  if (!eligibleReferralStatuses.includes(referral.status)) {
+  if (!allowClosed && !eligibleReferralStatuses.includes(referral.status)) {
     throw new ReferralOperationError(
       409,
       "REFERRAL_NOT_ELIGIBLE",
@@ -311,7 +312,7 @@ export async function getSellerVisits(
   page: number,
   limit: number,
 ) {
-  await getAssignedReferral(referralId, sellerId);
+  await getAssignedReferral(referralId, sellerId, pool, true);
 
   const offset = (page - 1) * limit;
 
@@ -668,13 +669,6 @@ export async function recordPropertyVisitOutcome(
         409,
         "VISIT_NOT_SCHEDULED",
         "The visit must be scheduled before recording its outcome",
-      );
-    }
-    if (visit.status === "completed") {
-      throw new ReferralOperationError(
-        409,
-        "VISIT_ALREADY_COMPLETED",
-        "An outcome has already been recorded for this visit",
       );
     }
     if (new Date(visit.scheduled_at).getTime() > Date.now()) {

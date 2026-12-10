@@ -1,10 +1,42 @@
-import type { RequestHandler } from "express";
+import type { NextFunction, RequestHandler, Response } from "express";
 import {
   getBuyerPreferences,
   patchBuyerPreferences,
   replaceBuyerPreferences,
 } from "../services/buyerPreferencesService";
+import { BuyerPreferencesError } from "../queries/buyerPreferencesQueries";
 import { updateBuyerPreferencesSchema } from "../schemas/buyerPreferencesSchemas";
+
+function handlePreferencesError(
+  error: unknown,
+  res: Response,
+  next: NextFunction,
+): void {
+  if (error instanceof BuyerPreferencesError) {
+    res.status(error.statusCode).json({
+      message: error.message,
+      code: error.code,
+    });
+    return;
+  }
+
+  if (
+    error instanceof Error &&
+    "statusCode" in error &&
+    typeof (error as { statusCode?: unknown }).statusCode === "number"
+  ) {
+    res.status((error as { statusCode: number }).statusCode).json({
+      message: error.message,
+      code:
+        "code" in error && typeof (error as { code?: unknown }).code === "string"
+          ? (error as { code: string }).code
+          : "VALIDATION_ERROR",
+    });
+    return;
+  }
+
+  next(error);
+}
 
 export const getMyBuyerPreferences: RequestHandler = async (
   req,
@@ -44,7 +76,7 @@ export const putMyBuyerPreferences: RequestHandler = async (
 
     res.status(200).json({ preferences });
   } catch (error) {
-    next(error);
+    handlePreferencesError(error, res, next);
   }
 };
 
@@ -72,6 +104,6 @@ export const patchMyBuyerPreferences: RequestHandler = async (
 
     res.status(200).json({ preferences });
   } catch (error) {
-    next(error);
+    handlePreferencesError(error, res, next);
   }
 };

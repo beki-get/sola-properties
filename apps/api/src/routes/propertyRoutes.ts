@@ -7,6 +7,7 @@ import {
   updatePropertyStatusController,
   uploadPropertyImagesController,
   getPropertyImagesController,
+  setPrimaryPropertyImageController,
   deletePropertyImageController,
   listPublicPropertiesController,
   getPublicPropertyController,
@@ -20,15 +21,26 @@ import {
   listPropertyLocationsController,
 } from "../controllers/propertyLookupController";
 
-import { authenticate } from "../middlewares/authenticate";
+import {
+  authenticate,
+  optionalAuthenticate,
+} from "../middlewares/authenticate";
 import { authorizeRoles } from "../middlewares/authorizeRoles";
 import { requireApprovedAccount } from "../middlewares/requireApprovedAccount";
 import { uploadPropertyImages } from "../middlewares/propertyImages";
 
 const router = Router();
 // Public property routes
-router.get("/categories", listPropertyCategoriesController);
-router.get("/locations", listPropertyLocationsController);
+router.get(
+  "/categories",
+  optionalAuthenticate,
+  listPropertyCategoriesController,
+);
+router.get(
+  "/locations",
+  optionalAuthenticate,
+  listPropertyLocationsController,
+);
 router.get("/", listPublicPropertiesController);
 router.get("/compare", comparePropertiesController);
 router.get(
@@ -45,6 +57,12 @@ router.get(
   authorizeRoles("agent", "developer"),
   requireApprovedAccount,
   getMyPropertiesController,
+);
+
+router.get(
+  "/:propertyId/images",
+  optionalAuthenticate,
+  getPropertyImagesController,
 );
 
 // Public property route
@@ -65,7 +83,10 @@ router.post(
   uploadPropertyImagesController,
 ); //create property images
 
-router.get("/:propertyId/images", getPropertyImagesController); //get property images
+router.patch(
+  "/:propertyId/images/:imageId/primary",
+  setPrimaryPropertyImageController,
+);
 
 router.delete("/:propertyId/images/:imageId", deletePropertyImageController); //delete property image
 

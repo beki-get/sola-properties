@@ -248,8 +248,26 @@ export async function getCommissionAgreements(input: {
     [...values, input.limit, offset],
   );
 
+  const defaultResult = await pool.query(
+    `SELECT
+       id,
+       seller_id,
+       commission_rate_pct,
+       platform_share_pct,
+       effective_from,
+       effective_to,
+       created_by,
+       created_at
+     FROM commission_agreements
+     WHERE seller_id IS NULL
+       AND (effective_to IS NULL OR effective_to >= CURRENT_DATE)
+     ORDER BY effective_from DESC, created_at DESC, id DESC
+     LIMIT 1`,
+  );
+
   return {
     items: result.rows,
+    defaultAgreement: defaultResult.rows[0] ?? null,
     pagination: {
       page: input.page,
       limit: input.limit,
@@ -440,6 +458,23 @@ export async function getCommissionStatement(
          ),
          '[]'::json
        ) AS payments,
+       COALESCE(
+         (
+           SELECT json_agg(
+             json_build_object(
+               'id', ca.id,
+               'amount', ca.amount::text,
+               'reason', ca.reason,
+               'createdBy', ca.created_by,
+               'createdAt', ca.created_at
+             )
+             ORDER BY ca.created_at DESC
+           )
+           FROM commission_adjustments ca
+           WHERE ca.commission_id = c.id
+         ),
+         '[]'::json
+       ) AS adjustments,
        COALESCE(
          (
            SELECT SUM(ca.amount)

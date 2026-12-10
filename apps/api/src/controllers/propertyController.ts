@@ -20,6 +20,7 @@ import {
   updatePropertyStatus,
   uploadPropertyImages as savePropertyImages,
   getPropertyImages,
+  setPrimaryPropertyImage,
   deletePropertyImage,
   listPublicProperties,
   getPublicProperty,
@@ -268,7 +269,38 @@ export const getPropertyImagesController: RequestHandler = async (
     const propertyId = readPropertyId(req, res);
     if (!propertyId) return;
 
-    const images = await getPropertyImages(req.currentUser!.id, propertyId);
+    const images = await getPropertyImages(propertyId, req.currentUser?.id);
+
+    res.json({ images });
+  } catch (error) {
+    handleError(error, res, next);
+  }
+};
+
+export const setPrimaryPropertyImageController: RequestHandler = async (
+  req,
+  res,
+  next,
+) => {
+  try {
+    const propertyId = readPropertyId(req, res);
+    if (!propertyId) return;
+
+    const parsedImageId = z.string().uuid().safeParse(req.params.imageId);
+
+    if (!parsedImageId.success) {
+      res.status(400).json({
+        message: "Invalid image ID",
+        code: "INVALID_PROPERTY_IMAGE_ID",
+      });
+      return;
+    }
+
+    const images = await setPrimaryPropertyImage(
+      req.currentUser!.id,
+      propertyId,
+      parsedImageId.data,
+    );
 
     res.json({ images });
   } catch (error) {

@@ -537,7 +537,7 @@ export async function findUserForStatusUpdate(
      LEFT JOIN agent_profiles ap ON ap.user_id = u.id
      LEFT JOIN developer_profiles dp ON dp.user_id = u.id
      WHERE u.id = $1
-     FOR UPDATE`,
+     FOR UPDATE OF u`,
     [userId],
   );
 

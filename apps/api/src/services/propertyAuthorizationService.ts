@@ -68,7 +68,7 @@ export async function authorizeAgent(
 
   try {
     await notifyUser({
-      recipientId: agentId,
+      recipientId: authorization.agent_id,
       type: "property_agent_authorized",
       title: "Property authorization received",
       message: "A developer has authorized you to manage a property.",
@@ -98,7 +98,7 @@ export async function revokeAgentAuthorization(
 
   try {
     await notifyUser({
-      recipientId: agentId,
+      recipientId: authorization.agent_id,
       type: "property_agent_authorization_revoked",
       title: "Property authorization revoked",
       message: "A developer has revoked your authorization for a property.",

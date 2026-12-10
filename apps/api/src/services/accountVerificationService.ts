@@ -13,13 +13,19 @@ import {
   findPendingVerificationRequests,
   findVerificationRequestById,
   findVerificationRequestForUpdate,
+  findVerificationDocumentById,
   updateApplicantAccountStatus,
   updateVerificationDecision,
   type AccountVerificationRequest,
 } from "../queries/accountVerificationQueries";
 
 import { randomUUID } from "node:crypto";
-import { PutObjectCommand, DeleteObjectCommand } from "@aws-sdk/client-s3";
+import {
+  PutObjectCommand,
+  DeleteObjectCommand,
+  GetObjectCommand,
+} from "@aws-sdk/client-s3";
+import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { s3, verificationBucket } from "../config/s3Client";
 
 import { writeAuditLog } from "../utils/auditLog";
@@ -433,4 +439,71 @@ export async function decideVerificationRequest(
   } finally {
     client.release();
   }
+}
+
+export async function getVerificationDocumentDownloadUrl(input: {
+  requestId: string;
+  documentId: string;
+  actorId: string;
+  actorRole: string;
+}) {
+  if (
+    !UUID_PATTERN.test(input.requestId) ||
+    !UUID_PATTERN.test(input.documentId)
+  ) {
+    throw new AccountVerificationError(
+      "Invalid verification request or document ID",
+      "INVALID_DOCUMENT_ID",
+      400,
+    );
+  }
+
+  const doc = await findVerificationDocumentById(
+    input.requestId,
+    input.documentId,
+  );
+
+  if (!doc) {
+    throw new AccountVerificationError(
+      "Verification document not found",
+      "DOCUMENT_NOT_FOUND",
+      404,
+    );
+  }
+
+  if (input.actorRole !== "admin" && doc.user_id !== input.actorId) {
+    throw new AccountVerificationError(
+      "You do not have permission to access this document",
+      "DOCUMENT_ACCESS_DENIED",
+      403,
+    );
+  }
+
+  if (!verificationBucket) {
+    throw new AccountVerificationError(
+      "Verification document storage is not configured",
+      "STORAGE_NOT_CONFIGURED",
+      503,
+    );
+  }
+
+  const url = await getSignedUrl(
+    s3,
+    new GetObjectCommand({
+      Bucket: verificationBucket,
+      Key: doc.storage_key,
+    }),
+    { expiresIn: 300 },
+  );
+
+  return {
+    url,
+    document: {
+      id: doc.id,
+      verification_request_id: doc.verification_request_id,
+      original_filename: doc.original_filename,
+      mime_type: doc.mime_type,
+      file_size: doc.file_size,
+    },
+  };
 }

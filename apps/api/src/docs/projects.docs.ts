@@ -1,6 +1,57 @@
 import { error, jsonBody, jsonResponse } from "./shared";
 
 export const projectPaths = {
+  "/api/v1/projects": {
+    get: {
+      tags: ["Projects"],
+      summary: "List public active projects",
+      operationId: "getPublicProjects",
+      parameters: [
+        {
+          name: "page",
+          in: "query",
+          required: false,
+          schema: { type: "integer", minimum: 1, default: 1 },
+        },
+        {
+          name: "limit",
+          in: "query",
+          required: false,
+          schema: { type: "integer", minimum: 1, maximum: 100, default: 20 },
+        },
+        {
+          name: "q",
+          in: "query",
+          required: false,
+          schema: { type: "string", maxLength: 200 },
+        },
+      ],
+      responses: {
+        "200": jsonResponse("Public active projects list", "ProjectListResponse"),
+        "400": jsonResponse("Invalid pagination or search parameters", "ProjectValidationErrorResponse"),
+      },
+    },
+  },
+  "/api/v1/projects/{projectid}": {
+    parameters: [
+      {
+        name: "projectid",
+        in: "path",
+        required: true,
+        schema: { type: "string", format: "uuid" },
+      },
+    ],
+    get: {
+      tags: ["Projects"],
+      summary: "Get a public active project and its active properties",
+      operationId: "getPublicProjectById",
+      responses: {
+        "200": jsonResponse("Public project details and properties", "ProjectResponse"),
+        "400": error("Invalid project ID"),
+        "404": error("Project not found"),
+      },
+    },
+  },
   "/api/v1/developer/projects": {
     post: {
       tags: ["Projects"],
@@ -229,6 +280,15 @@ export const projectPaths = {
           name: "limit",
           in: "query",
           schema: { type: "integer", minimum: 1, maximum: 100, default: 20 },
+        },
+        {
+          name: "status",
+          in: "query",
+          required: false,
+          schema: {
+            type: "string",
+            enum: ["draft", "pending_approval", "active", "inactive", "sold"],
+          },
         },
       ],
       responses: {

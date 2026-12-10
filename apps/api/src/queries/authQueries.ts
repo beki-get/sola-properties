@@ -485,9 +485,9 @@ export async function updateUserProfile(
   const result = await client.query(
     `UPDATE users
      SET full_name = $2,
-         email = $3,
+         email = $3::varchar,
          email_verified_at = CASE
-           WHEN LOWER(users.email) <> LOWER($3)
+           WHEN LOWER(users.email) <> LOWER($3::varchar)
              THEN NULL
            ELSE email_verified_at
          END,

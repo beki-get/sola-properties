@@ -93,7 +93,8 @@ export async function createTransactionDispute(input: {
       !transaction ||
       (input.actorRole !== "admin" &&
         input.actorRole !== "finance_admin" &&
-        transaction.seller_id !== input.actorId)
+        transaction.seller_id !== input.actorId &&
+        transaction.buyer_id !== input.actorId)
     ) {
       throw new TransactionError(
         404,
@@ -187,9 +188,10 @@ export async function listTransactionDisputes(input: {
 }) {
   const transaction = await pool.query<{
     id: string;
+    buyer_id: string;
     seller_id: string;
   }>(
-    `SELECT id, seller_id
+    `SELECT id, buyer_id, seller_id
      FROM transactions
      WHERE id = $1`,
     [input.transactionId],
@@ -201,7 +203,8 @@ export async function listTransactionDisputes(input: {
     !record ||
     (input.userRole !== "admin" &&
       input.userRole !== "finance_admin" &&
-      record.seller_id !== input.userId)
+      record.seller_id !== input.userId &&
+      record.buyer_id !== input.userId)
   ) {
     throw new TransactionError(
       404,
@@ -549,5 +552,104 @@ export async function listCommissionDisputes(input: {
     page: input.page,
     limit: input.limit,
     total: Number(totalResult.rows[0]?.count ?? 0),
+  };
+}
+
+export async function listAllDisputes(input: {
+  userId: string;
+  userRole: string;
+  status?: DisputeStatus;
+  entityType?: "transaction" | "commission";
+  page: number;
+  limit: number;
+}) {
+  const conditions: string[] = [];
+  const params: unknown[] = [];
+
+  if (input.status) {
+    params.push(input.status);
+    conditions.push(`d.status = $${params.length}`);
+  }
+
+  if (input.entityType) {
+    params.push(input.entityType);
+    conditions.push(`d.entity_type = $${params.length}`);
+  }
+
+  const isPrivileged =
+    input.userRole === "admin" || input.userRole === "finance_admin";
+
+  if (!isPrivileged) {
+    params.push(input.userId);
+    const uidParam = `$${params.length}`;
+    conditions.push(`(
+      d.reported_by = ${uidParam}
+      OR (
+        d.entity_type = 'transaction'
+        AND EXISTS (
+          SELECT 1 FROM transactions t
+          WHERE t.id = d.entity_id
+            AND (t.seller_id = ${uidParam} OR t.buyer_id = ${uidParam})
+        )
+      )
+      OR (
+        d.entity_type = 'commission'
+        AND EXISTS (
+          SELECT 1 FROM commissions c
+          WHERE c.id = d.entity_id
+            AND c.seller_id = ${uidParam}
+        )
+      )
+    )`);
+  }
+
+  const whereClause = conditions.length
+    ? `WHERE ${conditions.join(" AND ")}`
+    : "";
+  const offset = (input.page - 1) * input.limit;
+
+  const limitParam = params.length + 1;
+  const offsetParam = params.length + 2;
+
+  const result = await pool.query(
+    `SELECT
+       d.*,
+       reporter.full_name AS reporter_name,
+       resolver.full_name AS resolver_name,
+       COALESCE(tp.title, cp.title) AS property_title,
+       COALESCE(tr.reference_code, cr.reference_code) AS reference_code
+     FROM disputes d
+     LEFT JOIN users reporter ON reporter.id = d.reported_by
+     LEFT JOIN users resolver ON resolver.id = d.resolved_by
+     LEFT JOIN transactions tx
+       ON d.entity_type = 'transaction' AND tx.id = d.entity_id
+     LEFT JOIN properties tp ON tp.id = tx.property_id
+     LEFT JOIN referrals tr ON tr.id = tx.referral_id
+     LEFT JOIN commissions cm
+       ON d.entity_type = 'commission' AND cm.id = d.entity_id
+     LEFT JOIN transactions ctx ON ctx.id = cm.transaction_id
+     LEFT JOIN properties cp ON cp.id = ctx.property_id
+     LEFT JOIN referrals cr ON cr.id = ctx.referral_id
+     ${whereClause}
+     ORDER BY d.created_at DESC, d.id DESC
+     LIMIT $${limitParam} OFFSET $${offsetParam}`,
+    [...params, input.limit, offset],
+  );
+
+  const countResult = await pool.query<{ count: string }>(
+    `SELECT COUNT(*)::text AS count
+     FROM disputes d
+     ${whereClause}`,
+    params,
+  );
+
+  const total = Number(countResult.rows[0]?.count ?? 0);
+
+  return {
+    items: result.rows,
+    page: input.page,
+    limit: input.limit,
+    total,
+    totalPages: Math.ceil(total / input.limit),
   };
 }

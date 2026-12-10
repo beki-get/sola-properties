@@ -116,6 +116,7 @@ export async function loginController(req: Request, res: Response) {
 
         case "EMAIL_NOT_VERIFIED":
         case "ACCOUNT_NOT_APPROVED":
+        case "ACCOUNT_UNAVAILABLE":
           return res.status(403).json({ message: error.message });
       }
     }
@@ -229,7 +230,10 @@ export async function refreshController(req: Request, res: Response) {
     res.clearCookie(REFRESH_COOKIE_NAME, clearRefreshCookieOptions);
 
     if (error instanceof AuthServiceError) {
-      if (error.code === "ACCOUNT_NOT_APPROVED") {
+      if (
+        error.code === "ACCOUNT_NOT_APPROVED" ||
+        error.code === "ACCOUNT_INACTIVE"
+      ) {
         return res.status(403).json({
           message: error.message,
         });

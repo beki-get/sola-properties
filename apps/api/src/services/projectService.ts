@@ -3,12 +3,15 @@ import {
   createProject as insertProject,
   findDeveloperProject,
   findProjectById,
+  findPublicProjectWithProperties,
   listProjects,
+  listPublicProjects,
   updateDeveloperProject,
   
 
 } from "../queries/projectQueries";
 import { listDeveloperProjectProperties } from "../queries/propertyQueries";
+import { signPrimaryImageUrl } from "./propertyService";
 
 import type { ProjectStatus } from "../queries/projectQueries";
 import type {
@@ -189,7 +192,7 @@ export async function getAdminProject(projectId: string) {
 export async function getDeveloperProjectProperties(
   projectId: string,
   developerId: string,
-  query: { page: number; limit: number },
+  query: { page: number; limit: number; status?: string },
 ) {
   const result = await listDeveloperProjectProperties(
     projectId,
@@ -205,5 +208,57 @@ export async function getDeveloperProjectProperties(
     );
   }
 
-  return result;
+  return {
+    ...result,
+    items: await Promise.all(
+      result.items.map(async (item) => ({
+        ...item,
+        primary_image_url: await signPrimaryImageUrl(item.primary_image_url),
+      })),
+    ),
+  };
+}
+
+export async function getPublicProjects(query: {
+  page: number;
+  limit: number;
+  q?: string;
+}) {
+  const { projects, total } = await listPublicProjects({
+    q: query.q,
+    limit: query.limit,
+    offset: (query.page - 1) * query.limit,
+  });
+
+  return {
+    projects,
+    pagination: {
+      page: query.page,
+      limit: query.limit,
+      total,
+      totalPages: Math.ceil(total / query.limit),
+    },
+  };
+}
+
+export async function getPublicProjectById(projectId: string) {
+  const data = await findPublicProjectWithProperties(projectId);
+
+  if (!data) {
+    throw new ProjectServiceError(
+      404,
+      "PROJECT_NOT_FOUND",
+      "Project not found",
+    );
+  }
+
+  return {
+    project: data.project,
+    properties: await Promise.all(
+      data.properties.map(async (item) => ({
+        ...item,
+        primary_image_url: await signPrimaryImageUrl(item.primary_image_url),
+      })),
+    ),
+  };
 }

@@ -1,18 +1,23 @@
 
 import type { RequestHandler } from "express";
+import { z } from "zod";
 import { TransactionError } from "../queries/transactionQueries";
 import {
   decideTransactionDispute,
   getTransactionDisputes,
   openTransactionDispute,
-    openCommissionDispute,
+  openCommissionDispute,
   getCommissionDisputes,
+  getAllDisputes,
 } from "../services/disputeService";
 import {
   disputeDecisionSchema,
   disputeListQuerySchema,
   disputeSubmissionSchema,
+  globalDisputeListQuerySchema,
 } from "../schemas/disputeSchemas";
+
+const uuidParamSchema = z.string().uuid();
 
 function handleDisputeError(
   error: unknown,
@@ -37,15 +42,16 @@ export const openTransactionDisputeController: RequestHandler = async (
   res,
 ) => {
   const parsed = disputeSubmissionSchema.safeParse(req.body);
-  const transactionId = req.params.transactionId;
+  const parsedId = uuidParamSchema.safeParse(req.params.transactionId);
 
-  if (!transactionId) {
+  if (!parsedId.success) {
     res.status(400).json({
       message: "A valid transaction ID is required.",
       code: "INVALID_TRANSACTION_ID",
     });
     return;
   }
+  const transactionId = parsedId.data;
 
   if (!parsed.success) {
     res.status(400).json({
@@ -77,15 +83,16 @@ export const listTransactionDisputesController: RequestHandler = async (
   res,
 ) => {
   const parsed = disputeListQuerySchema.safeParse(req.query);
-  const transactionId = req.params.transactionId;
+  const parsedId = uuidParamSchema.safeParse(req.params.transactionId);
 
-  if (!transactionId) {
+  if (!parsedId.success) {
     res.status(400).json({
       message: "A valid transaction ID is required.",
       code: "INVALID_TRANSACTION_ID",
     });
     return;
   }
+  const transactionId = parsedId.data;
 
   if (!parsed.success) {
     res.status(400).json({
@@ -116,15 +123,16 @@ export const decideTransactionDisputeController: RequestHandler = async (
   res,
 ) => {
   const parsed = disputeDecisionSchema.safeParse(req.body);
-  const disputeId = req.params.disputeId;
+  const parsedId = uuidParamSchema.safeParse(req.params.disputeId);
 
-  if (!disputeId) {
+  if (!parsedId.success) {
     res.status(400).json({
       message: "A valid dispute ID is required.",
       code: "INVALID_DISPUTE_ID",
     });
     return;
   }
+  const disputeId = parsedId.data;
 
   if (!parsed.success) {
     res.status(400).json({
@@ -143,8 +151,13 @@ export const decideTransactionDisputeController: RequestHandler = async (
       resolutionNote: parsed.data.resolution_note,
     });
 
+    const entityLabel =
+      result.dispute.entity_type === "commission"
+        ? "Commission dispute"
+        : "Transaction dispute";
+
     res.status(200).json({
-      message: `Transaction dispute ${parsed.data.decision} successfully.`,
+      message: `${entityLabel} ${parsed.data.decision} successfully.`,
       ...result,
     });
   } catch (error) {
@@ -157,15 +170,16 @@ export const openCommissionDisputeController: RequestHandler = async (
   res,
 ) => {
   const parsed = disputeSubmissionSchema.safeParse(req.body);
-  const commissionId = req.params.commissionId;
+  const parsedId = uuidParamSchema.safeParse(req.params.commissionId);
 
-  if (!commissionId) {
+  if (!parsedId.success) {
     res.status(400).json({
       message: "A valid commission ID is required.",
       code: "INVALID_COMMISSION_ID",
     });
     return;
   }
+  const commissionId = parsedId.data;
 
   if (!parsed.success) {
     res.status(400).json({
@@ -197,15 +211,16 @@ export const listCommissionDisputesController: RequestHandler = async (
   res,
 ) => {
   const parsed = disputeListQuerySchema.safeParse(req.query);
-  const commissionId = req.params.commissionId;
+  const parsedId = uuidParamSchema.safeParse(req.params.commissionId);
 
-  if (!commissionId) {
+  if (!parsedId.success) {
     res.status(400).json({
       message: "A valid commission ID is required.",
       code: "INVALID_COMMISSION_ID",
     });
     return;
   }
+  const commissionId = parsedId.data;
 
   if (!parsed.success) {
     res.status(400).json({
@@ -221,6 +236,33 @@ export const listCommissionDisputesController: RequestHandler = async (
       userId: req.currentUser!.id,
       userRole: req.currentUser!.role,
       status: parsed.data.status,
+      page: parsed.data.page,
+      limit: parsed.data.limit,
+    });
+
+    res.status(200).json(disputes);
+  } catch (error) {
+    handleDisputeError(error, res);
+  }
+};
+
+export const listAllDisputesController: RequestHandler = async (req, res) => {
+  const parsed = globalDisputeListQuerySchema.safeParse(req.query);
+
+  if (!parsed.success) {
+    res.status(400).json({
+      message: "Invalid dispute filters or pagination values.",
+      code: "INVALID_DISPUTE_QUERY",
+    });
+    return;
+  }
+
+  try {
+    const disputes = await getAllDisputes({
+      userId: req.currentUser!.id,
+      userRole: req.currentUser!.role,
+      status: parsed.data.status,
+      entityType: parsed.data.entityType,
       page: parsed.data.page,
       limit: parsed.data.limit,
     });

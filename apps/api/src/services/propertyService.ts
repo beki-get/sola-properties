@@ -44,6 +44,8 @@ import type { NewPropertyImage } from "../queries/propertyQueries";
 import {
   insertPropertyImages,
   listPropertyImages,
+  listPublicPropertyImages,
+  setPrimaryPropertyImageMetadata,
   deletePropertyImageMetadata,
 } from "../queries/propertyQueries";
 
@@ -61,7 +63,11 @@ export async function getMyProperties(
   ownerId: string,
   query: PropertyListQuery,
 ) {
-  return queryMyProperties(ownerId, query);
+  const result = await queryMyProperties(ownerId, query);
+  return {
+    ...result,
+    items: await attachSignedPrimaryImages(result.items),
+  };
 }
 
 export async function getMyProperty(ownerId: string, propertyId: string) {
@@ -150,6 +156,42 @@ async function deleteUploadedObjects(keys: string[]) {
   }
 }
 
+export async function signPrimaryImageUrl(
+  rawKey: string | null | undefined,
+): Promise<string | null> {
+  if (!rawKey) return null;
+  if (/^https?:\/\//i.test(rawKey)) return rawKey;
+  if (!propertyImagesBucket) return null;
+
+  try {
+    return await getSignedUrl(
+      s3,
+      new GetObjectCommand({
+        Bucket: propertyImagesBucket,
+        Key: rawKey,
+      }),
+      { expiresIn: 3600 },
+    );
+  } catch {
+    return null;
+  }
+}
+
+async function attachSignedPrimaryImage<
+  T extends { primary_image_url?: string | null },
+>(property: T): Promise<T> {
+  return {
+    ...property,
+    primary_image_url: await signPrimaryImageUrl(property.primary_image_url),
+  };
+}
+
+async function attachSignedPrimaryImages<
+  T extends { primary_image_url?: string | null },
+>(properties: T[]): Promise<T[]> {
+  return Promise.all(properties.map(attachSignedPrimaryImage));
+}
+
 async function signPropertyImage<T extends { storage_key: string }>(image: T) {
   const bucket = requirePropertyImagesBucket();
 
@@ -209,8 +251,36 @@ export async function uploadPropertyImages(
   }
 }
 
-export async function getPropertyImages(ownerId: string, propertyId: string) {
-  const images = await listPropertyImages(ownerId, propertyId);
+export async function getPropertyImages(
+  propertyId: string,
+  viewerId?: string,
+) {
+  const images = await listPublicPropertyImages(propertyId, viewerId);
+  if (!propertyImagesBucket) {
+    return images.map(({ storage_key: _storageKey, ...metadata }) => ({
+      ...metadata,
+      url: /^https?:\/\//i.test(_storageKey) ? _storageKey : null,
+    }));
+  }
+  return Promise.all(images.map(signPropertyImage));
+}
+
+export async function setPrimaryPropertyImage(
+  ownerId: string,
+  propertyId: string,
+  imageId: string,
+) {
+  const images = await setPrimaryPropertyImageMetadata(
+    ownerId,
+    propertyId,
+    imageId,
+  );
+  if (!propertyImagesBucket) {
+    return images.map(({ storage_key: _storageKey, ...metadata }) => ({
+      ...metadata,
+      url: /^https?:\/\//i.test(_storageKey) ? _storageKey : null,
+    }));
+  }
   return Promise.all(images.map(signPropertyImage));
 }
 
@@ -245,19 +315,26 @@ export async function deletePropertyImage(
 }
 
 export async function listPublicProperties(query: PublicPropertyListQuery) {
-  return queryPublicProperties(query);
+  const result = await queryPublicProperties(query);
+  return {
+    ...result,
+    items: await attachSignedPrimaryImages(result.items),
+  };
 }
 
 export async function getPublicProperty(propertyId: string) {
-  return queryPublicProperty(propertyId);
+  const property = await queryPublicProperty(propertyId);
+  return property ? attachSignedPrimaryImage(property) : null;
 }
 
 export async function comparePublicProperties(ids: string[]) {
-  return queryCompareProperties(ids);
+  const properties = await queryCompareProperties(ids);
+  return attachSignedPrimaryImages(properties);
 }
 
 export async function listRecommendedProperties(userId: string) {
-  return queryRecommendedProperties(userId);
+  const properties = await queryRecommendedProperties(userId);
+  return attachSignedPrimaryImages(properties);
 }
 
 //admin functions for property approval

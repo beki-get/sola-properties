@@ -574,6 +574,9 @@ CREATE TABLE referral_events (
     assigned_to UUID
         REFERENCES users(id) ON DELETE SET NULL,
 
+    previous_assigned_to UUID
+        REFERENCES users(id) ON DELETE SET NULL,
+
     note TEXT,
 
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -1071,3 +1074,19 @@ CREATE TABLE preference_locations (
         REFERENCES property_locations(id) ON DELETE RESTRICT,
     PRIMARY KEY (user_id, location_id)
 );
+
+-- Notification preferences per user and notification type
+CREATE TABLE notification_preferences (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL
+        REFERENCES users(id) ON DELETE CASCADE,
+    notification_type VARCHAR(100) NOT NULL,
+    is_enabled BOOLEAN NOT NULL DEFAULT TRUE,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+    CONSTRAINT notification_preferences_user_type_unique
+        UNIQUE (user_id, notification_type)
+);
+
+CREATE INDEX notification_preferences_user_idx
+    ON notification_preferences (user_id);

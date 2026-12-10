@@ -49,6 +49,62 @@ export const accountPaths = {
       },
     },
   },
+  "/api/v1/account-verification/{requestId}/documents/{docId}/url": {
+    get: {
+      tags: ["Account Verification"],
+      summary: "Get a signed download URL for my verification document",
+      operationId: "getMyVerificationDocumentUrl",
+      security: [{ AccessToken: [] }],
+      parameters: [
+        {
+          name: "requestId",
+          in: "path",
+          required: true,
+          schema: { type: "string", format: "uuid" },
+        },
+        {
+          name: "docId",
+          in: "path",
+          required: true,
+          schema: { type: "string", format: "uuid" },
+        },
+      ],
+      responses: {
+        "200": error("Signed download URL returned"),
+        "401": error("Authentication is required"),
+        "403": error("Access denied"),
+        "404": error("Document not found"),
+      },
+    },
+  },
+  "/api/v1/admin/account-verification/{requestId}/documents/{docId}/url": {
+    get: {
+      tags: ["Account Verification"],
+      summary: "Get a signed download URL for a verification document (Admin)",
+      operationId: "getAdminVerificationDocumentUrl",
+      security: [{ AccessToken: [] }],
+      parameters: [
+        {
+          name: "requestId",
+          in: "path",
+          required: true,
+          schema: { type: "string", format: "uuid" },
+        },
+        {
+          name: "docId",
+          in: "path",
+          required: true,
+          schema: { type: "string", format: "uuid" },
+        },
+      ],
+      responses: {
+        "200": error("Signed download URL returned"),
+        "401": error("Authentication is required"),
+        "403": error("Admin role is required"),
+        "404": error("Document not found"),
+      },
+    },
+  },
   "/api/v1/admin/account-verification": {
     get: {
       tags: ["Account Verification"],

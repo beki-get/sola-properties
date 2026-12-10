@@ -246,7 +246,7 @@ export const referralOperationsPaths = {
       summary: "Record a property visit outcome",
       operationId: "recordPropertyVisitOutcome",
       description:
-        "Allows the agent or developer assigned to the referral to record the visit outcome. The visit must be scheduled, its scheduled time must have arrived, and it must not already be completed or cancelled. Recording an outcome changes the visit status to completed.",
+        "Allows the agent or developer assigned to the referral to record or update the visit outcome. The visit must be scheduled (or already completed when updating), its scheduled time must have arrived, and it must not be cancelled. Recording an outcome transitions scheduled visits to completed and preserves previous outcomes in outcome_history.",
       security: [{ AccessToken: [] }],
       requestBody: jsonBody("PropertyVisitOutcomeRequest"),
       responses: {
@@ -265,7 +265,7 @@ export const referralOperationsPaths = {
         ),
         "404": error("Property visit not found (VISIT_NOT_FOUND)."),
         "409": error(
-          "The visit is cancelled (VISIT_CANCELLED), not scheduled (VISIT_NOT_SCHEDULED), already completed (VISIT_ALREADY_COMPLETED), or its scheduled time has not arrived (VISIT_NOT_YET_HELD).",
+          "The visit is cancelled (VISIT_CANCELLED), not scheduled (VISIT_NOT_SCHEDULED), or its scheduled time has not arrived (VISIT_NOT_YET_HELD).",
         ),
         "500": error("An unexpected error occurred (INTERNAL_SERVER_ERROR)."),
       },

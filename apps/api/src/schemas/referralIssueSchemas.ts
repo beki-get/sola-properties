@@ -33,9 +33,9 @@ export const createReferralIssueSchema = z.object({
 export const updateReferralIssueSchema = z.object({
   status: z.enum(referralIssueStatuses).optional(),
 
-  adminNotes: z.string().trim().max(5000).nullable().optional(),
+  adminNotes: z.string().trim().min(1).max(5000).nullable().optional(),
 
-  resolution: z.string().trim().max(5000).nullable().optional(),
+  resolution: z.string().trim().min(1).max(5000).nullable().optional(),
 }).refine(
   (data) => Object.keys(data).length > 0,
   { message: "At least one field must be provided" }

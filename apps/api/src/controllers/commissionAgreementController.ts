@@ -85,6 +85,7 @@ export async function getCommissionAgreementsController(
     return res.status(200).json({
       message: "Commission agreements retrieved successfully.",
       data: result.items,
+      defaultAgreement: result.defaultAgreement,
       pagination: result.pagination,
     });
   } catch (error) {

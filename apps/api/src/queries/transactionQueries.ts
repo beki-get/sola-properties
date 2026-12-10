@@ -557,6 +557,14 @@ export async function createTransactionDocument(input: {
       );
     }
 
+    if (transaction.status === "verified") {
+      throw new TransactionError(
+        409,
+        "TRANSACTION_ALREADY_VERIFIED",
+        "Documents cannot be uploaded once a transaction has been verified.",
+      );
+    }
+
     const created = await client.query<TransactionDocumentRecord>(
       `INSERT INTO transaction_documents
          (transaction_id, file_key, file_name, mime_type, size_bytes, uploaded_by)

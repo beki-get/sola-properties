@@ -116,6 +116,34 @@ export async function createProperty(
       await verifyProject(client, input.project_id, ownerId);
     }
 
+    const category = await client.query(
+      `SELECT id FROM property_categories
+       WHERE id = $1 AND is_active = TRUE`,
+      [input.category_id],
+    );
+
+    if (category.rowCount === 0) {
+      throw new PropertyQueryError(
+        400,
+        "INVALID_PROPERTY_CATEGORY",
+        "Property category does not exist or is inactive",
+      );
+    }
+
+    const location = await client.query(
+      `SELECT id FROM property_locations
+       WHERE id = $1 AND is_active = TRUE`,
+      [input.location_id],
+    );
+
+    if (location.rowCount === 0) {
+      throw new PropertyQueryError(
+        400,
+        "INVALID_PROPERTY_LOCATION",
+        "Property location does not exist or is inactive",
+      );
+    }
+
     const result = await client.query<Property>(
       `INSERT INTO properties (
          owner_id, project_id, title, description, category_id, location_id, size_sqm, bedrooms, bathrooms, features,
@@ -638,6 +666,108 @@ export async function listPropertyImages(
   return result.rows;
 }
 
+export async function listPublicPropertyImages(
+  propertyId: string,
+  viewerId?: string,
+): Promise<PropertyImage[]> {
+  const property = await pool.query<{
+    id: string;
+    status: string;
+    owner_id: string;
+  }>(
+    `SELECT id, status, owner_id
+     FROM properties
+     WHERE id = $1`,
+    [propertyId],
+  );
+
+  const row = property.rows[0];
+  if (!row || (row.status !== "active" && row.owner_id !== viewerId)) {
+    throw new PropertyQueryError(
+      404,
+      "PROPERTY_NOT_FOUND",
+      "Property not found",
+    );
+  }
+
+  const result = await pool.query<PropertyImage>(
+    `SELECT * FROM property_images
+     WHERE property_id = $1
+     ORDER BY is_primary DESC, display_order ASC, created_at ASC`,
+    [propertyId],
+  );
+
+  return result.rows;
+}
+
+export async function setPrimaryPropertyImageMetadata(
+  ownerId: string,
+  propertyId: string,
+  imageId: string,
+): Promise<PropertyImage[]> {
+  const client = await pool.connect();
+
+  try {
+    await client.query("BEGIN");
+    await getClientProperty(client, propertyId, ownerId, true);
+
+    const targetResult = await client.query<PropertyImage>(
+      `SELECT * FROM property_images
+       WHERE id = $1 AND property_id = $2
+       FOR UPDATE`,
+      [imageId, propertyId],
+    );
+
+    const targetImage = targetResult.rows[0];
+
+    if (!targetImage) {
+      throw new PropertyQueryError(
+        404,
+        "PROPERTY_IMAGE_NOT_FOUND",
+        "Property image not found",
+      );
+    }
+
+    await client.query(
+      `UPDATE property_images
+       SET is_primary = FALSE
+       WHERE property_id = $1 AND is_primary = TRUE`,
+      [propertyId],
+    );
+
+    await client.query(
+      `UPDATE property_images
+       SET is_primary = TRUE
+       WHERE id = $1`,
+      [imageId],
+    );
+
+    await writeAuditLog(client, {
+      actorId: ownerId,
+      action: "property.primary_image_changed",
+      entityType: "property",
+      entityId: propertyId,
+      oldValues: null,
+      newValues: { primary_image_id: imageId },
+    });
+
+    const imagesResult = await client.query<PropertyImage>(
+      `SELECT * FROM property_images
+       WHERE property_id = $1
+       ORDER BY is_primary DESC, display_order ASC, created_at ASC`,
+      [propertyId],
+    );
+
+    await client.query("COMMIT");
+    return imagesResult.rows;
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
 export async function deletePropertyImageMetadata(
   ownerId: string,
   propertyId: string,
@@ -1072,9 +1202,7 @@ export async function getAdminPendingProperty(
 FROM properties p
 JOIN property_categories c ON c.id = p.category_id
 JOIN property_locations l ON l.id = p.location_id
-WHERE p.id = $1 AND p.status = 'pending_approval'
-ORDER BY p.created_at ASC
-LIMIT $1 OFFSET $2`,
+WHERE p.id = $1 AND p.status = 'pending_approval'`,
     [propertyId],
   );
 
@@ -1179,7 +1307,7 @@ export async function decideAdminProperty(
 export async function listDeveloperProjectProperties(
   projectId: string,
   developerId: string,
-  query: { page: number; limit: number },
+  query: { page: number; limit: number; status?: string },
 ) {
   // Verify project ownership.
   const projectResult = await pool.query(
@@ -1195,23 +1323,32 @@ export async function listDeveloperProjectProperties(
 
   const offset = (query.page - 1) * query.limit;
 
-  // Return all properties, regardless of status.
   const result = await pool.query<Property>(
-    `SELECT p.*, c.name AS category_name, l.name AS location_name
+    `SELECT p.*, c.name AS category_name, l.name AS location_name,
+            pi.image_url AS primary_image_url
 FROM properties p
 JOIN property_categories c ON c.id = p.category_id
 JOIN property_locations l ON l.id = p.location_id
+LEFT JOIN LATERAL (
+  SELECT storage_key AS image_url
+  FROM property_images
+  WHERE property_id = p.id
+  ORDER BY is_primary DESC, display_order ASC, created_at ASC
+  LIMIT 1
+) pi ON true
 WHERE p.project_id = $1
+  AND ($2::property_status IS NULL OR p.status = $2)
 ORDER BY p.created_at DESC, p.id DESC
-LIMIT $2 OFFSET $3`,
-    [projectId, query.limit, offset],
+LIMIT $3 OFFSET $4`,
+    [projectId, query.status ?? null, query.limit, offset],
   );
 
   const countResult = await pool.query<{ count: string }>(
     `SELECT COUNT(*) AS count
      FROM properties
-     WHERE project_id = $1`,
-    [projectId],
+     WHERE project_id = $1
+       AND ($2::property_status IS NULL OR status = $2)`,
+    [projectId, query.status ?? null],
   );
 
   const total = Number(countResult.rows[0]?.count ?? 0);

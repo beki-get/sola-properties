@@ -61,8 +61,9 @@ export const createBuyerVisitRequestController: RequestHandler = async (
   req,
   res,
 ) => {
-  const referralId = referralIdSchema.safeParse(req.body.referralId);
-  const body = createVisitRequestSchema.safeParse(req.body);
+  const safeBody = req.body && typeof req.body === "object" ? req.body : {};
+  const referralId = referralIdSchema.safeParse(safeBody.referralId);
+  const body = createVisitRequestSchema.safeParse(safeBody);
 
   if (!referralId.success || !body.success) {
     return res.status(400).json({

@@ -1,5 +1,16 @@
 import { pool } from "../config/database";
 
+export class BuyerPreferencesError extends Error {
+  constructor(
+    public statusCode: number,
+    public code: string,
+    message: string,
+  ) {
+    super(message);
+    this.name = "BuyerPreferencesError";
+  }
+}
+
 export interface BuyerPreferencesRow {
   user_id: string;
   budget_min: string | null;
@@ -70,7 +81,9 @@ export async function saveBuyerPreferences(
       );
 
       if (categoriesResult.rowCount !== input.categoryIds.length) {
-        throw new Error(
+        throw new BuyerPreferencesError(
+          400,
+          "INVALID_PROPERTY_CATEGORY",
           "One or more selected categories are invalid or inactive",
         );
       }
@@ -87,7 +100,9 @@ export async function saveBuyerPreferences(
       );
 
       if (locationsResult.rowCount !== input.locationIds.length) {
-        throw new Error(
+        throw new BuyerPreferencesError(
+          400,
+          "INVALID_PROPERTY_LOCATION",
           "One or more selected locations are invalid or inactive",
         );
       }

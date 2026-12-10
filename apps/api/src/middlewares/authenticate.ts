@@ -101,3 +101,48 @@ export const authenticate: RequestHandler = async (req, res, next) => {
     next(error);
   }
 };
+
+export const optionalAuthenticate: RequestHandler = async (req, _res, next) => {
+  const authorization = req.get("authorization");
+
+  if (!authorization) {
+    next();
+    return;
+  }
+
+  const [scheme, token, ...extra] = authorization.split(" ");
+
+  if (scheme !== "Bearer" || !token || extra.length > 0) {
+    next();
+    return;
+  }
+
+  try {
+    const payload = await verifyAccessToken(token);
+    const user = await findUserById(payload.userId);
+
+    if (
+      user &&
+      user.email_verified_at &&
+      user.status !== "suspended" &&
+      user.status !== "deactivated"
+    ) {
+      req.auth = {
+        userId: user.id,
+        role: user.role,
+      };
+      req.currentUser = {
+        id: user.id,
+        fullName: user.full_name,
+        email: user.email,
+        role: user.role,
+        status: user.status,
+        emailVerified: true,
+      };
+    }
+  } catch {
+    // Public routes ignore invalid or expired optional tokens.
+  }
+
+  next();
+};

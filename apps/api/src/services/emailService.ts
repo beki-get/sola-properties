@@ -1,31 +1,37 @@
 import nodemailer from "nodemailer";
 
-const host = process.env.MAILTRAP_HOST;
-const port = Number(process.env.MAILTRAP_PORT);
-const user = process.env.MAILTRAP_USER;
-const password = process.env.MAILTRAP_PASSWORD;
+function getTransporter() {
+  const host = process.env.MAILTRAP_HOST;
+  const port = Number(process.env.MAILTRAP_PORT);
+  const user = process.env.MAILTRAP_USER;
+  const password = process.env.MAILTRAP_PASSWORD;
 
-if (!host || !Number.isInteger(port) || port <= 0 || !user || !password) {
-  throw new Error("Mailtrap SMTP environment variables are missing or invalid");
+  if (!host || !Number.isInteger(port) || port <= 0 || !user || !password) {
+    throw new Error("Mailtrap SMTP environment variables are missing or invalid");
+  }
+
+  return nodemailer.createTransport({
+    host,
+    port,
+    secure: port === 465,
+    auth: {
+      user,
+      pass: password,
+    },
+  });
 }
-
-const transporter = nodemailer.createTransport({
-  host,
-  port,
-  secure: port === 465,
-  auth: {
-    user,
-    pass: password,
-  },
-});
 
 export async function sendVerificationEmail(
   email: string,
   token: string,
 ): Promise<void> {
-  const verificationUrl = `http://localhost:3000/verify-email?token=${encodeURIComponent(token)}`;
+  const clientUrl = (process.env.CLIENT_URL || "http://localhost:3000").replace(
+    /\/+$/,
+    "",
+  );
+  const verificationUrl = `${clientUrl}/verify-email?token=${encodeURIComponent(token)}`;
 
-  await transporter.sendMail({
+  await getTransporter().sendMail({
     from: '"Sola Properties" <hello@example.com>',
     to: email,
     subject: "Verify Your Sola Properties Email Address",
@@ -62,9 +68,13 @@ export async function sendPasswordResetEmail(
   email: string,
   token: string,
 ): Promise<void> {
-  const resetUrl = `http://localhost:3000/reset-password?token=${encodeURIComponent(token)}`;
+  const clientUrl = (process.env.CLIENT_URL || "http://localhost:3000").replace(
+    /\/+$/,
+    "",
+  );
+  const resetUrl = `${clientUrl}/reset-password?token=${encodeURIComponent(token)}`;
 
-  await transporter.sendMail({
+  await getTransporter().sendMail({
     from: '"Sola Properties" <sola@example.com>',
     to: email,
     subject: "Reset your Sola Properties password",

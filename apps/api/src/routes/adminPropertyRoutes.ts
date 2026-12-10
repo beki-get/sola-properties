@@ -9,10 +9,11 @@ import {
 
 import { authenticate } from "../middlewares/authenticate";
 import { authorizeRoles } from "../middlewares/authorizeRoles";
+import { requireApprovedAccount } from "../middlewares/requireApprovedAccount";
 
 const router = Router();
 
-router.use(authenticate, authorizeRoles("admin"));
+router.use(authenticate, requireApprovedAccount, authorizeRoles("admin"));
 
 // All properties — every status
 router.get("/all/export", exportAdminPropertiesController);

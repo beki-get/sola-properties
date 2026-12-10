@@ -18,6 +18,8 @@ import {
   createDeveloperProject,
   getDeveloperProject,
   getDeveloperProjects,
+  getPublicProjectById,
+  getPublicProjects,
   ProjectServiceError,
   setDeveloperProjectStatus,
   updateProjectDetails,
@@ -213,14 +215,15 @@ export const getDeveloperProjectPropertiesController: RequestHandler =
         return;
       }
 
-      const result = await getDeveloperProjectProperties(
-        projectId,
-        req.currentUser!.id,
-        {
-          page: parsed.data.page,
-          limit: parsed.data.limit,
-        },
-      );
+    const result = await getDeveloperProjectProperties(
+      projectId,
+      req.currentUser!.id,
+      {
+        page: parsed.data.page,
+        limit: parsed.data.limit,
+        status: parsed.data.status,
+      },
+    );
 
       res.status(200).json({
         message: "Project properties retrieved successfully",
@@ -230,3 +233,49 @@ export const getDeveloperProjectPropertiesController: RequestHandler =
       handleError(error, res, next);
     }
   };
+
+const publicProjectsQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+  q: z.string().trim().max(200).optional(),
+});
+
+export const getPublicProjectsController: RequestHandler = async (
+  req,
+  res,
+  next,
+) => {
+  try {
+    const parsed = publicProjectsQuerySchema.safeParse(req.query);
+
+    if (!parsed.success) {
+      res.status(400).json({
+        message: "Invalid pagination or search parameters",
+        code: "VALIDATION_ERROR",
+        errors: parsed.error.flatten(),
+      });
+      return;
+    }
+
+    const result = await getPublicProjects(parsed.data);
+    res.status(200).json(result);
+  } catch (error) {
+    handleError(error, res, next);
+  }
+};
+
+export const getPublicProjectController: RequestHandler = async (
+  req,
+  res,
+  next,
+) => {
+  try {
+    const projectId = readProjectId(req, res);
+    if (!projectId) return;
+
+    const data = await getPublicProjectById(projectId);
+    res.status(200).json(data);
+  } catch (error) {
+    handleError(error, res, next);
+  }
+};

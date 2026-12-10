@@ -2,6 +2,7 @@ import type { RequestHandler } from "express";
 import {
   AccountVerificationError,
   decideVerificationRequest,
+  getVerificationDocumentDownloadUrl,
   getVerificationRequestForAdmin,
   listPendingVerificationRequests,
 } from "../services/accountVerificationService";
@@ -56,6 +57,26 @@ export const getRequestDetails: RequestHandler = async (req, res, next) => {
     const request = await getVerificationRequestForAdmin(req.params.requestId!);
 
     res.status(200).json({ request });
+  } catch (error: unknown) {
+    handleError(error, next, res);
+  }
+};
+
+export const getRequestDocumentUrl: RequestHandler = async (req, res, next) => {
+  try {
+    if (!req.currentUser) {
+      res.status(401).json({ message: "Authentication required" });
+      return;
+    }
+
+    const result = await getVerificationDocumentDownloadUrl({
+      requestId: req.params.requestId!,
+      documentId: req.params.docId!,
+      actorId: req.currentUser.id,
+      actorRole: req.currentUser.role,
+    });
+
+    res.status(200).json(result);
   } catch (error: unknown) {
     handleError(error, next, res);
   }

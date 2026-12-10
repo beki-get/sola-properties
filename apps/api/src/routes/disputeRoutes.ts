@@ -8,11 +8,19 @@ import {
   listTransactionDisputesController,
   openCommissionDisputeController,
   listCommissionDisputesController,
+  listAllDisputesController,
 } from "../controllers/disputeController";
 
 const router = Router();
 
 router.use(authenticate, requireApprovedAccount);
+
+// List disputes (all disputes for admin/finance_admin, own/party disputes for others)
+router.get(
+  "/",
+  authorizeRoles("buyer", "agent", "developer", "admin", "finance_admin"),
+  listAllDisputesController,
+);
 
 //admin only
 router.patch(
@@ -24,13 +32,13 @@ router.patch(
 //transaction disputes
 router.post(
   "/:transactionId/disputes",
-  authorizeRoles("agent", "developer", "admin", "finance_admin"),
+  authorizeRoles("buyer", "agent", "developer", "admin", "finance_admin"),
   openTransactionDisputeController,
 );
 
 router.get(
   "/:transactionId/disputes",
-  authorizeRoles("agent", "developer", "admin", "finance_admin"),
+  authorizeRoles("buyer", "agent", "developer", "admin", "finance_admin"),
   listTransactionDisputesController,
 );
 

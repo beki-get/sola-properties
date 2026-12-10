@@ -335,9 +335,8 @@ export const propertyPaths = {
     },
     get: {
       tags: ["Properties"],
-      summary: "List images for an owner's property",
+      summary: "List images for an active public or owner's property",
       operationId: "getPropertyImages",
-      security: [{ AccessToken: [] }],
       parameters: [
         {
           name: "propertyId",
@@ -352,10 +351,40 @@ export const propertyPaths = {
           "PropertyImagesResponse",
         ),
         "400": error("Invalid property ID"),
-        "401": error("Authentication is required"),
-        "403": error("An approved agent or developer account is required"),
         "404": error("Property not found"),
         "500": error("Unexpected server error"),
+      },
+    },
+  },
+  "/api/v1/properties/{propertyId}/images/{imageId}/primary": {
+    patch: {
+      tags: ["Properties"],
+      summary: "Mark an image as the primary property image",
+      operationId: "setPrimaryPropertyImage",
+      security: [{ AccessToken: [] }],
+      parameters: [
+        {
+          name: "propertyId",
+          in: "path",
+          required: true,
+          schema: { type: "string", format: "uuid" },
+        },
+        {
+          name: "imageId",
+          in: "path",
+          required: true,
+          schema: { type: "string", format: "uuid" },
+        },
+      ],
+      responses: {
+        "200": jsonResponse(
+          "Updated property images with signed URLs",
+          "PropertyImagesResponse",
+        ),
+        "400": error("Invalid property ID or image ID"),
+        "401": error("Authentication is required"),
+        "403": error("An approved agent or developer account is required"),
+        "404": error("Property or image not found"),
       },
     },
   },

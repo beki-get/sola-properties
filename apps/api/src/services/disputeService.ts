@@ -4,6 +4,7 @@ import {
   decideTransactionDispute as reviewDispute,
   listTransactionDisputes as fetchTransactionDisputes,
   listCommissionDisputes as fetchCommissionDisputes,
+  listAllDisputes as fetchAllDisputes,
   getDisputeAdminRecipients,
 } from "../queries/disputeQueries";
 import { notifyUser } from "./notificationService";
@@ -67,6 +68,17 @@ export async function getCommissionDisputes(input: {
   limit: number;
 }) {
   return fetchCommissionDisputes(input);
+}
+
+export async function getAllDisputes(input: {
+  userId: string;
+  userRole: string;
+  status?: "open" | "resolved" | "rejected";
+  entityType?: "transaction" | "commission";
+  page: number;
+  limit: number;
+}) {
+  return fetchAllDisputes(input);
 }
 
 export async function decideTransactionDispute(input: {

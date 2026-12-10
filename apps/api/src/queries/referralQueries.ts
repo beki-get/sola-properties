@@ -1462,12 +1462,12 @@ export async function updateReferralIssue(input: {
            ELSE resolution
          END,
          reviewed_by = CASE
-           WHEN $2 = 'under_review' AND reviewed_by IS NULL
+           WHEN $2 IN ('under_review', 'resolved', 'dismissed') AND reviewed_by IS NULL
            THEN $7
            ELSE reviewed_by
          END,
          reviewed_at = CASE
-           WHEN $2 = 'under_review' AND reviewed_at IS NULL
+           WHEN $2 IN ('under_review', 'resolved', 'dismissed') AND reviewed_at IS NULL
            THEN NOW()
            ELSE reviewed_at
          END,

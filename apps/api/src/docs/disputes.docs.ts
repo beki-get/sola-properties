@@ -55,6 +55,33 @@ const disputePaginationParameters = [
 ];
 
 export const disputePaths = {
+  "/api/v1/disputes": {
+    get: {
+      tags: ["Disputes"],
+      summary: "List disputes across transactions and commissions",
+      operationId: "listAllDisputes",
+      description:
+        "Returns all disputes for admin/finance_admin users, or disputes visible to the authenticated buyer/agent/developer.",
+      security: [{ AccessToken: [] }],
+      parameters: [
+        ...disputePaginationParameters,
+        {
+          name: "entityType",
+          in: "query",
+          required: false,
+          schema: { type: "string", enum: ["transaction", "commission"] },
+        },
+      ],
+      responses: {
+        "200": jsonResponse(
+          "Paginated dispute list retrieved successfully.",
+          "DisputeListResponse",
+        ),
+        "400": error("Invalid dispute filters or pagination values."),
+        "401": error("Authentication is required."),
+      },
+    },
+  },
   "/api/v1/disputes/{disputeId}/decision": {
     parameters: [disputeIdParameter],
     patch: {
@@ -91,7 +118,7 @@ export const disputePaths = {
       summary: "Open a transaction dispute",
       operationId: "openTransactionDispute",
       description:
-        "Allows the agent or developer assigned to a transaction, an administrator, or a finance administrator to open a dispute by providing a reason. The query checks for an existing open dispute before inserting a new one. Unauthorized callers and missing transactions receive the same not-found response.",
+        "Allows the buyer or assigned agent/developer on a transaction, an administrator, or a finance administrator to open a dispute by providing a reason.",
       security: [{ AccessToken: [] }],
       requestBody: jsonBody("DisputeSubmissionRequest"),
       responses: {

@@ -1,5 +1,8 @@
 import type { RequestHandler } from "express";
+import { z } from "zod";
 import { TransactionError } from "../queries/transactionQueries";
+
+const uuidParamSchema = z.string().uuid();
 import {
   createTransaction,
   decideTransaction,
@@ -134,15 +137,16 @@ export const exportTransactionsController: RequestHandler = async (
 };
 
 export const getTransactionController: RequestHandler = async (req, res) => {
-  const transactionId = req.params.transactionId;
+  const parsedId = uuidParamSchema.safeParse(req.params.transactionId);
 
-  if (!transactionId) {
+  if (!parsedId.success) {
     res.status(400).json({
       message: "A valid transaction ID is required.",
       code: "INVALID_TRANSACTION_ID",
     });
     return;
   }
+  const transactionId = parsedId.data;
 
   try {
     const transaction = await getTransactionDetail({
@@ -159,15 +163,16 @@ export const getTransactionController: RequestHandler = async (req, res) => {
 
 export const updateTransactionController: RequestHandler = async (req, res) => {
   const parsed = transactionUpdateSchema.safeParse(req.body);
-  const transactionId = req.params.transactionId;
+  const parsedId = uuidParamSchema.safeParse(req.params.transactionId);
 
-  if (!transactionId) {
+  if (!parsedId.success) {
     res.status(400).json({
       message: "A valid transaction ID is required.",
       code: "INVALID_TRANSACTION_ID",
     });
     return;
   }
+  const transactionId = parsedId.data;
 
   if (!parsed.success) {
     res.status(400).json({
@@ -199,15 +204,16 @@ export const getTransactionDocumentsController: RequestHandler = async (
   req,
   res,
 ) => {
-  const transactionId = req.params.transactionId;
+  const parsedId = uuidParamSchema.safeParse(req.params.transactionId);
 
-  if (!transactionId) {
+  if (!parsedId.success) {
     res.status(400).json({
       message: "A valid transaction ID is required.",
       code: "INVALID_TRANSACTION_ID",
     });
     return;
   }
+  const transactionId = parsedId.data;
 
   try {
     const transaction = await getTransactionDetail({
@@ -231,16 +237,17 @@ export const uploadTransactionDocumentsController: RequestHandler = async (
   req,
   res,
 ) => {
-  const transactionId = req.params.transactionId;
+  const parsedId = uuidParamSchema.safeParse(req.params.transactionId);
   const files = (req.files ?? []) as Express.Multer.File[];
 
-  if (!transactionId) {
+  if (!parsedId.success) {
     res.status(400).json({
       message: "A valid transaction ID is required.",
       code: "INVALID_TRANSACTION_ID",
     });
     return;
   }
+  const transactionId = parsedId.data;
 
   if (files.length === 0) {
     res.status(400).json({
@@ -273,15 +280,16 @@ export const uploadTransactionDocumentsController: RequestHandler = async (
 
 export const decideTransactionController: RequestHandler = async (req, res) => {
   const parsed = transactionDecisionSchema.safeParse(req.body);
-  const transactionId = req.params.transactionId;
+  const parsedId = uuidParamSchema.safeParse(req.params.transactionId);
 
-  if (!transactionId) {
+  if (!parsedId.success) {
     res.status(400).json({
       message: "A valid transaction ID is required.",
       code: "INVALID_TRANSACTION_ID",
     });
     return;
   }
+  const transactionId = parsedId.data;
 
   if (!parsed.success) {
     res.status(400).json({

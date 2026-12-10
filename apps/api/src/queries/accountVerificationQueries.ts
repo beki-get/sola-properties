@@ -299,3 +299,36 @@ export async function updateApplicantAccountStatus(
 
   return result.rowCount === 1;
 }
+
+export interface VerificationDocumentDownloadRow {
+  id: string;
+  verification_request_id: string;
+  user_id: string;
+  storage_key: string;
+  original_filename: string;
+  mime_type: string;
+  file_size: number;
+}
+
+export async function findVerificationDocumentById(
+  requestId: string,
+  documentId: string,
+): Promise<VerificationDocumentDownloadRow | null> {
+  const result = await pool.query<VerificationDocumentDownloadRow>(
+    `SELECT d.id,
+            d.verification_request_id,
+            r.user_id,
+            d.storage_key,
+            d.original_filename,
+            d.mime_type,
+            d.file_size
+     FROM verification_documents d
+     JOIN account_verification_requests r
+       ON r.id = d.verification_request_id
+     WHERE d.verification_request_id = $1
+       AND d.id = $2`,
+    [requestId, documentId],
+  );
+
+  return result.rows[0] ?? null;
+}

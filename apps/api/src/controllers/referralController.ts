@@ -120,6 +120,15 @@ export const exportMyReferralsController: RequestHandler = async (
 
 //accept or reject referrals
 export const respondToReferralController: RequestHandler = async (req, res) => {
+  const idParsed = referralIdSchema.safeParse(req.params.referralId);
+  if (!idParsed.success) {
+    res.status(400).json({
+      message: "Invalid referral ID.",
+      code: "INVALID_REFERRAL_ID",
+    });
+    return;
+  }
+
   const parsed = referralDecisionSchema.safeParse(req.body);
 
   if (!parsed.success) {
@@ -133,7 +142,7 @@ export const respondToReferralController: RequestHandler = async (req, res) => {
 
   try {
     const referral = await respondToReferral({
-      referralId: req.params.referralId as string,
+      referralId: idParsed.data,
       actorId: req.currentUser!.id,
       ...parsed.data,
     });
@@ -161,6 +170,15 @@ export const updateReferralStatusController: RequestHandler = async (
   req,
   res,
 ) => {
+  const idParsed = referralIdSchema.safeParse(req.params.referralId);
+  if (!idParsed.success) {
+    res.status(400).json({
+      message: "Invalid referral ID.",
+      code: "INVALID_REFERRAL_ID",
+    });
+    return;
+  }
+
   const parsed = referralStatusSchema.safeParse(req.body);
 
   if (!parsed.success) {
@@ -174,7 +192,7 @@ export const updateReferralStatusController: RequestHandler = async (
 
   try {
     const referral = await updateReferralStatus({
-      referralId: req.params.referralId as string,
+      referralId: idParsed.data,
       actorId: req.currentUser!.id,
       ...parsed.data,
     });
@@ -195,6 +213,15 @@ export const updateReferralStatusController: RequestHandler = async (
 
 //reassign referral to another agent
 export const reassignReferralController: RequestHandler = async (req, res) => {
+  const idParsed = referralIdSchema.safeParse(req.params.referralId);
+  if (!idParsed.success) {
+    res.status(400).json({
+      message: "Invalid referral ID.",
+      code: "INVALID_REFERRAL_ID",
+    });
+    return;
+  }
+
   const parsed = reassignReferralSchema.safeParse(req.body);
 
   if (!parsed.success) {
@@ -207,7 +234,7 @@ export const reassignReferralController: RequestHandler = async (req, res) => {
 
   try {
     const referral = await reassignReferralService({
-      referralId: req.params.referralId as string,
+      referralId: idParsed.data,
       actorId: req.currentUser!.id,
       newAssigneeId: parsed.data.newAssigneeId,
       reason: parsed.data.reason,
@@ -298,10 +325,17 @@ export const getReferralDetailsController: RequestHandler = async (
   req,
   res,
 ) => {
+  const idParsed = referralIdSchema.safeParse(req.params.referralId);
+  if (!idParsed.success) {
+    res.status(400).json({
+      message: "Invalid referral ID.",
+      code: "INVALID_REFERRAL_ID",
+    });
+    return;
+  }
+
   try {
-    const referral = await getReferralDetailsService(
-      req.params.referralId as string,
-    );
+    const referral = await getReferralDetailsService(idParsed.data);
 
     res.status(200).json({ referral });
   } catch (error) {
@@ -325,10 +359,17 @@ export const getReferralHistoryController: RequestHandler = async (
   req,
   res,
 ) => {
+  const idParsed = referralIdSchema.safeParse(req.params.referralId);
+  if (!idParsed.success) {
+    res.status(400).json({
+      message: "Invalid referral ID.",
+      code: "INVALID_REFERRAL_ID",
+    });
+    return;
+  }
+
   try {
-    const history = await getReferralHistoryService(
-      req.params.referralId as string,
-    );
+    const history = await getReferralHistoryService(idParsed.data);
 
     res.status(200).json({ history });
   } catch (error) {
@@ -569,9 +610,10 @@ export async function createReferralIssueController(
   next: NextFunction,
 ) {
   try {
+    const safeBody = req.body && typeof req.body === "object" ? req.body : {};
     const parsed = createReferralIssueSchema.safeParse({
-      ...req.body,
-      referralId: req.body.referralId,
+      ...safeBody,
+      referralId: safeBody.referralId,
     });
 
     if (!parsed.success) {
