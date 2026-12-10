@@ -26,10 +26,11 @@ import {
   propertyApi,
 } from "../../../lib/api";
 import { Pagination, usePagination } from "../../components/Pagination";
+import { BuyerPreferencesPanel } from "./BuyerPreferencesPanel";
 import styles from "./workstations.module.css";
 
 interface BuyerWorkstationProps {
-  activeTab: "favorites" | "tours" | "inquiries" | "recommendations";
+  activeTab: "favorites" | "tours" | "inquiries" | "recommendations" | "preferences";
 }
 
 export function BuyerWorkstation({ activeTab }: BuyerWorkstationProps) {
@@ -651,6 +652,9 @@ export function BuyerWorkstation({ activeTab }: BuyerWorkstationProps) {
           )}
         </div>
       )}
+
+      {/* 5. HOME PREFERENCES TAB */}
+      {activeTab === "preferences" && <BuyerPreferencesPanel />}
     </div>
   );
 }

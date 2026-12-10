@@ -41,6 +41,7 @@ import {
 } from "../../../lib/api";
 import { useToast } from "../../../context/ToastContext";
 import { Pagination, usePagination } from "../../components/Pagination";
+import { DisputeDecisionModal } from "./DisputeDecisionModal";
 import styles from "./workstations.module.css";
 
 interface AdminWorkstationProps {
@@ -50,6 +51,7 @@ interface AdminWorkstationProps {
     | "admin-referrals"
     | "admin-transactions"
     | "admin-commissions"
+    | "admin-disputes"
     | "admin-users"
     | "admin-taxonomy"
     | "admin-audit"
@@ -127,6 +129,38 @@ export function AdminWorkstation({ role, activeTab }: AdminWorkstationProps) {
   const [resolveIssueNote, setResolveIssueNote] = useState("");
   const [resolveIssueSubmitting, setResolveIssueSubmitting] = useState(false);
 
+  // Properties All Directory & Inspector
+  const [propMode, setPropMode] = useState<"pending" | "all">("pending");
+  const [allProps, setAllProps] = useState<Property[]>([]);
+  const [allPropsSearch, setAllPropsSearch] = useState("");
+  const [allPropsStatus, setAllPropsStatus] = useState("");
+  const [inspectProp, setInspectProp] = useState<Property | null>(null);
+
+  // User Inspector
+  const [inspectUser, setInspectUser] = useState<AdminUser | null>(null);
+  const [userActionReason, setUserActionReason] = useState("");
+
+  // Taxonomy Edit Modal
+  const [editTaxModal, setEditTaxModal] = useState<{
+    kind: "category" | "location";
+    id: string;
+    name: string;
+    extra: string;
+    isActive: boolean;
+  } | null>(null);
+
+  // Audit Filters
+  const [auditActorFilter, setAuditActorFilter] = useState("");
+  const [auditActionFilter, setAuditActionFilter] = useState("");
+  const [auditEntityTypeFilter, setAuditEntityTypeFilter] = useState("");
+  const [auditEntityIdFilter, setAuditEntityIdFilter] = useState("");
+
+  // Global Disputes
+  const [disputeStatusFilter, setDisputeStatusFilter] = useState("");
+  const [disputeTypeFilter, setDisputeTypeFilter] = useState<"" | "transaction" | "commission">("");
+  const [disputesLoading, setDisputesLoading] = useState(false);
+  const [activeDispute, setActiveDispute] = useState<Dispute | null>(null);
+
   // 8. Executive Reports
   const [report, setReport] = useState<AdminReport | FinanceAdminReport | null>(null);
   const [reportLoading, setReportLoading] = useState(false);
@@ -146,6 +180,8 @@ export function AdminWorkstation({ role, activeTab }: AdminWorkstationProps) {
 
   // Pagination for all workstation tables
   const pendingPropsPagination = usePagination(pendingProps, 10);
+  const allPropsPagination = usePagination(allProps, 10);
+  const disputesPagination = usePagination(disputes, 10);
   const adminReferralsPagination = usePagination(adminReferrals, 10);
   const adminIssuesPagination = usePagination(adminIssues, 10);
   const adminTxsPagination = usePagination(adminTxs, 10);
@@ -159,14 +195,29 @@ export function AdminWorkstation({ role, activeTab }: AdminWorkstationProps) {
     setFeedback(null);
     if (activeTab === "admin-properties") {
       setPendingPropsLoading(true);
-      adminManagementApi
-        .getPendingProperties()
-        .then((res) => {
-          if (res.ok && res.data) {
-            setPendingProps(res.data.items || res.data.properties || res.data.data || []);
-          }
-        })
-        .finally(() => setPendingPropsLoading(false));
+      if (propMode === "pending") {
+        adminManagementApi
+          .getPendingProperties()
+          .then((res) => {
+            if (res.ok && res.data) {
+              setPendingProps(res.data.items || res.data.properties || res.data.data || []);
+            }
+          })
+          .finally(() => setPendingPropsLoading(false));
+      } else {
+        adminManagementApi
+          .listAllAdminProperties({
+            limit: 50,
+            q: allPropsSearch.trim() || undefined,
+            status: allPropsStatus || undefined,
+          })
+          .then((res) => {
+            if (res.ok && res.data) {
+              setAllProps(res.data.items || res.data.properties || res.data.data || []);
+            }
+          })
+          .finally(() => setPendingPropsLoading(false));
+      }
     } else if (activeTab === "admin-referrals") {
       setRefLoading(true);
       Promise.all([
@@ -217,6 +268,20 @@ export function AdminWorkstation({ role, activeTab }: AdminWorkstationProps) {
           }
         })
         .finally(() => setCommLoading(false));
+    } else if (activeTab === "admin-disputes") {
+      setDisputesLoading(true);
+      disputeApi
+        .listAll({
+          limit: 50,
+          status: disputeStatusFilter || undefined,
+          entityType: disputeTypeFilter || undefined,
+        })
+        .then((res) => {
+          if (res.ok && res.data) {
+            setDisputes(res.data.items || []);
+          }
+        })
+        .finally(() => setDisputesLoading(false));
     } else if (activeTab === "admin-users") {
       setUserLoading(true);
       adminManagementApi
@@ -246,7 +311,13 @@ export function AdminWorkstation({ role, activeTab }: AdminWorkstationProps) {
     } else if (activeTab === "admin-audit") {
       setAuditLoading(true);
       adminManagementApi
-        .getAuditLogs()
+        .getAuditLogs({
+          limit: 50,
+          actorId: auditActorFilter.trim() || undefined,
+          action: auditActionFilter.trim() || undefined,
+          entityType: auditEntityTypeFilter.trim() || undefined,
+          entityId: auditEntityIdFilter.trim() || undefined,
+        })
         .then((res) => {
           if (res.ok && res.data) {
             setAuditLogs(res.data.items || res.data.logs || res.data.data || []);
@@ -267,7 +338,22 @@ export function AdminWorkstation({ role, activeTab }: AdminWorkstationProps) {
         })
         .finally(() => setReportLoading(false));
     }
-  }, [activeTab, role, userSearch, userFilterRole, userFilterStatus]);
+  }, [
+    activeTab,
+    role,
+    propMode,
+    allPropsSearch,
+    allPropsStatus,
+    disputeStatusFilter,
+    disputeTypeFilter,
+    userSearch,
+    userFilterRole,
+    userFilterStatus,
+    auditActorFilter,
+    auditActionFilter,
+    auditEntityTypeFilter,
+    auditEntityIdFilter,
+  ]);
 
   // Decide Property
   const handleDecideProperty = async (
@@ -412,7 +498,7 @@ export function AdminWorkstation({ role, activeTab }: AdminWorkstationProps) {
         setNewCatName("");
         setNewCatDesc("");
         setFeedback({ ok: true, msg: "Category created!" });
-        const cRes = await propertyApi.getCategories();
+        const cRes = await propertyApi.getCategories(true);
         if (cRes.ok && cRes.data) {
           setCategories(cRes.data.categories || cRes.data.data || []);
         }
@@ -522,27 +608,161 @@ export function AdminWorkstation({ role, activeTab }: AdminWorkstationProps) {
         </div>
       )}
 
-      {/* 1. REVIEW PENDING PROPERTIES TAB */}
+      {/* 1. REVIEW PENDING & ALL PROPERTIES TAB */}
       {activeTab === "admin-properties" && (
         <div className={styles.sectionCard}>
           <div className={styles.sectionHeader}>
             <div>
-              <h2 className={styles.sectionTitle}>Pending Listings Compliance Review</h2>
+              <h2 className={styles.sectionTitle}>
+                {propMode === "pending"
+                  ? "Pending Listings Compliance Review"
+                  : "All Platform Property Listings"}
+              </h2>
               <p className={styles.sectionSubtitle}>
-                Audit developer and agent submissions for title document accuracy and image fidelity.
+                Review pending submissions or search across every property listed on Sola.
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => adminManagementApi.exportAdminProperties()}
-              className={styles.actionBtnSecondary}
-            >
-              <Download size={14} />
-              <span>Export Properties CSV</span>
-            </button>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              <button
+                type="button"
+                className={propMode === "pending" ? styles.actionBtnPrimary : styles.actionBtnSecondary}
+                onClick={() => setPropMode("pending")}
+              >
+                Pending Queue
+              </button>
+              <button
+                type="button"
+                className={propMode === "all" ? styles.actionBtnPrimary : styles.actionBtnSecondary}
+                onClick={() => setPropMode("all")}
+              >
+                All Properties
+              </button>
+              <button
+                type="button"
+                onClick={() => adminManagementApi.exportAdminProperties()}
+                className={styles.actionBtnSecondary}
+              >
+                <Download size={14} />
+                <span>Export CSV</span>
+              </button>
+            </div>
           </div>
 
-          {pendingPropsLoading ? (
+          {propMode === "all" && (
+            <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 18 }}>
+              <input
+                type="text"
+                placeholder="Search title or address..."
+                className={styles.filterSelect}
+                style={{ flex: "1 1 220px", height: 38 }}
+                value={allPropsSearch}
+                onChange={(e) => setAllPropsSearch(e.target.value)}
+              />
+              <select
+                className={styles.filterSelect}
+                style={{ width: "auto", minWidth: 160, height: 38 }}
+                value={allPropsStatus}
+                onChange={(e) => setAllPropsStatus(e.target.value)}
+              >
+                <option value="">All Statuses</option>
+                <option value="active">Active</option>
+                <option value="pending_approval">Pending Review</option>
+                <option value="draft">Draft</option>
+                <option value="rejected">Rejected</option>
+                <option value="inactive">Paused</option>
+                <option value="sold">Sold</option>
+              </select>
+            </div>
+          )}
+
+          {propMode === "all" ? (
+            pendingPropsLoading ? (
+              <div className={styles.emptyBlock}>Loading all listings...</div>
+            ) : allProps.length === 0 ? (
+              <div className={styles.emptyBlock}>No property listings match your filters.</div>
+            ) : (
+              <>
+                <div className={styles.tableResponsive}>
+                  <table className={styles.dataTable}>
+                    <thead>
+                      <tr>
+                        <th className={styles.tableTh}>Title / Reference</th>
+                        <th className={styles.tableTh}>Price</th>
+                        <th className={styles.tableTh}>District</th>
+                        <th className={styles.tableTh}>Status</th>
+                        <th className={styles.tableTh}>Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {allPropsPagination.pagedItems.map((p) => (
+                        <tr key={p.id} className={styles.tableRow}>
+                          <td className={styles.tableTd}>
+                            <strong>{p.title}</strong>
+                            <div style={{ fontSize: "0.72rem", color: "#8c95a6" }}>
+                              ID: {p.id.slice(0, 8)} {p.size_sqm ? `• ${p.size_sqm} m²` : ""}
+                            </div>
+                          </td>
+                          <td className={styles.tableTd}>
+                            <strong>{Number(p.price).toLocaleString()} ETB</strong>
+                          </td>
+                          <td className={styles.tableTd}>
+                            {p.location_name || p.address || "Addis Ababa"}
+                          </td>
+                          <td className={styles.tableTd}>
+                            <span
+                              className={`${styles.badge} ${
+                                p.status === "active"
+                                  ? styles.badgeActive
+                                  : p.status === "pending_approval"
+                                  ? styles.badgePending
+                                  : p.status === "rejected"
+                                  ? styles.badgeRejected
+                                  : styles.badgeDraft
+                              }`}
+                            >
+                              {p.status.replace(/_/g, " ")}
+                            </span>
+                          </td>
+                          <td className={styles.tableTd}>
+                            <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                              <button
+                                type="button"
+                                className={styles.actionBtnSecondary}
+                                style={{ padding: "4px 8px", fontSize: "0.7rem" }}
+                                onClick={async () => {
+                                  const res = await adminManagementApi.getPendingPropertyById(p.id);
+                                  setInspectProp(res.data?.property || res.data?.data || p);
+                                }}
+                              >
+                                Inspect
+                              </button>
+                              {p.status === "pending_approval" && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleDecideProperty(p.id, "approved")}
+                                  className={styles.actionBtnPrimary}
+                                  style={{ padding: "4px 8px", fontSize: "0.7rem" }}
+                                >
+                                  Approve
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <Pagination
+                  currentPage={allPropsPagination.page}
+                  totalItems={allPropsPagination.totalItems}
+                  pageSize={allPropsPagination.pageSize}
+                  onPageChange={allPropsPagination.setPage}
+                  itemName="listings"
+                />
+              </>
+            )
+          ) : pendingPropsLoading ? (
             <div className={styles.emptyBlock}>Loading review queue...</div>
           ) : pendingProps.length === 0 ? (
             <div className={styles.emptyBlock}>
@@ -585,6 +805,17 @@ export function AdminWorkstation({ role, activeTab }: AdminWorkstationProps) {
                         </td>
                         <td className={styles.tableTd}>
                           <div style={{ display: "flex", gap: 6 }}>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                const res = await adminManagementApi.getPendingPropertyById(p.id);
+                                setInspectProp(res.data?.property || res.data?.data || p);
+                              }}
+                              className={styles.actionBtnSecondary}
+                              style={{ padding: "4px 8px", fontSize: "0.7rem" }}
+                            >
+                              Inspect
+                            </button>
                             <button
                               type="button"
                               onClick={() => handleDecideProperty(p.id, "approved")}
@@ -824,7 +1055,7 @@ export function AdminWorkstation({ role, activeTab }: AdminWorkstationProps) {
                         </td>
                         <td className={styles.tableTd}>
                           <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                            {t.status === "submitted" && (
+                            {role === "finance_admin" && t.status === "submitted" && (
                               <>
                                 <button
                                   type="button"
@@ -1226,7 +1457,19 @@ export function AdminWorkstation({ role, activeTab }: AdminWorkstationProps) {
                           {new Date(u.createdAt).toLocaleDateString()}
                         </td>
                         <td className={styles.tableTd}>
-                          <div style={{ display: "flex", gap: 6 }}>
+                          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                setUserActionReason("");
+                                const res = await adminManagementApi.getUserById(u.id);
+                                setInspectUser(res.data?.user || res.data?.data || u);
+                              }}
+                              className={styles.actionBtnSecondary}
+                              style={{ padding: "4px 8px", fontSize: "0.7rem" }}
+                            >
+                              Inspect
+                            </button>
                             {u.status !== "approved" && (
                               <button
                                 type="button"
@@ -1234,7 +1477,7 @@ export function AdminWorkstation({ role, activeTab }: AdminWorkstationProps) {
                                 className={styles.actionBtnPrimary}
                                 style={{ padding: "4px 8px", fontSize: "0.7rem" }}
                               >
-                                Approve
+                                Reactivate
                               </button>
                             )}
                             {u.status !== "suspended" && (
@@ -1244,6 +1487,15 @@ export function AdminWorkstation({ role, activeTab }: AdminWorkstationProps) {
                                 className={styles.actionBtnDanger}
                               >
                                 Suspend
+                              </button>
+                            )}
+                            {u.status !== "deactivated" && (
+                              <button
+                                type="button"
+                                onClick={() => handleUpdateUserStatus(u.id, "deactivated")}
+                                className={styles.actionBtnDanger}
+                              >
+                                Deactivate
                               </button>
                             )}
                           </div>
@@ -1376,21 +1628,76 @@ export function AdminWorkstation({ role, activeTab }: AdminWorkstationProps) {
                 </button>
               </form>
               <div style={{ border: "1px solid #e5e7eb", maxHeight: 280, overflowY: "auto" }}>
-                {categories.map((c) => (
-                  <div
-                    key={c.id}
-                    style={{
-                      padding: "10px 14px",
-                      borderBottom: "1px solid #edf0f4",
-                      display: "flex",
-                      justifyContent: "space-between",
-                      alignItems: "center",
-                    }}
-                  >
-                    <span style={{ fontWeight: 700, fontSize: "0.85rem" }}>{c.name}</span>
-                    <span className={`${styles.badge} ${styles.badgeActive}`}>Active</span>
-                  </div>
-                ))}
+                {categories.map((c) => {
+                  const isActive = c.is_active !== false;
+                  return (
+                    <div
+                      key={c.id}
+                      style={{
+                        padding: "10px 14px",
+                        borderBottom: "1px solid #edf0f4",
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                        gap: 8,
+                      }}
+                    >
+                      <div>
+                        <span style={{ fontWeight: 700, fontSize: "0.85rem" }}>{c.name}</span>
+                        {c.description && (
+                          <div style={{ fontSize: "0.72rem", color: "#6b7280" }}>
+                            {c.description}
+                          </div>
+                        )}
+                      </div>
+                      <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                        <span
+                          className={`${styles.badge} ${
+                            isActive ? styles.badgeActive : styles.badgeRejected
+                          }`}
+                        >
+                          {isActive ? "Active" : "Disabled"}
+                        </span>
+                        <button
+                          type="button"
+                          className={styles.actionBtnSecondary}
+                          style={{ padding: "3px 8px", fontSize: "0.7rem" }}
+                          onClick={() =>
+                            setEditTaxModal({
+                              kind: "category",
+                              id: c.id,
+                              name: c.name,
+                              extra: c.description || "",
+                              isActive,
+                            })
+                          }
+                        >
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          className={styles.actionBtnSecondary}
+                          style={{ padding: "3px 8px", fontSize: "0.7rem" }}
+                          onClick={async () => {
+                            const res = await adminManagementApi.updateCategory(c.id, {
+                              is_active: !isActive,
+                            });
+                            if (res.ok) {
+                              const cRes = await propertyApi.getCategories(true);
+                              if (cRes.ok && cRes.data) {
+                                setCategories(cRes.data.categories || cRes.data.data || []);
+                              }
+                            } else {
+                              setFeedback({ ok: false, msg: res.message || "Could not update category." });
+                            }
+                          }}
+                        >
+                          {isActive ? "Disable" : "Enable"}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             </div>
 
@@ -1413,23 +1720,72 @@ export function AdminWorkstation({ role, activeTab }: AdminWorkstationProps) {
                 </button>
               </form>
               <div style={{ border: "1px solid #e5e7eb", maxHeight: 280, overflowY: "auto" }}>
-                {locations.map((l) => (
-                  <div
-                    key={l.id}
-                    style={{
-                      padding: "10px 14px",
-                      borderBottom: "1px solid #edf0f4",
-                      display: "flex",
-                      justifyContent: "space-between",
-                      alignItems: "center",
-                    }}
-                  >
-                    <span style={{ fontWeight: 700, fontSize: "0.85rem" }}>
-                      {l.name} ({l.city || "Addis Ababa"})
-                    </span>
-                    <span className={`${styles.badge} ${styles.badgeActive}`}>Active</span>
-                  </div>
-                ))}
+                {locations.map((l) => {
+                  const isActive = l.is_active !== false;
+                  return (
+                    <div
+                      key={l.id}
+                      style={{
+                        padding: "10px 14px",
+                        borderBottom: "1px solid #edf0f4",
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                        gap: 8,
+                      }}
+                    >
+                      <span style={{ fontWeight: 700, fontSize: "0.85rem" }}>
+                        {l.name}
+                        {l.sub_city ? ` (${l.sub_city})` : ""}
+                      </span>
+                      <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                        <span
+                          className={`${styles.badge} ${
+                            isActive ? styles.badgeActive : styles.badgeRejected
+                          }`}
+                        >
+                          {isActive ? "Active" : "Disabled"}
+                        </span>
+                        <button
+                          type="button"
+                          className={styles.actionBtnSecondary}
+                          style={{ padding: "3px 8px", fontSize: "0.7rem" }}
+                          onClick={() =>
+                            setEditTaxModal({
+                              kind: "location",
+                              id: l.id,
+                              name: l.name,
+                              extra: l.sub_city || "",
+                              isActive,
+                            })
+                          }
+                        >
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          className={styles.actionBtnSecondary}
+                          style={{ padding: "3px 8px", fontSize: "0.7rem" }}
+                          onClick={async () => {
+                            const res = await adminManagementApi.updateLocation(l.id, {
+                              is_active: !isActive,
+                            });
+                            if (res.ok) {
+                              const lRes = await propertyApi.getLocations(true);
+                              if (lRes.ok && lRes.data) {
+                                setLocations(lRes.data.locations || lRes.data.data || []);
+                              }
+                            } else {
+                              setFeedback({ ok: false, msg: res.message || "Could not update location." });
+                            }
+                          }}
+                        >
+                          {isActive ? "Disable" : "Enable"}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             </div>
           </div>
@@ -1446,6 +1802,59 @@ export function AdminWorkstation({ role, activeTab }: AdminWorkstationProps) {
                 Compliance activity trail recording security, transactional, and status changes.
               </p>
             </div>
+          </div>
+
+          <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 18 }}>
+            <input
+              type="text"
+              placeholder="Filter by action (e.g. login, update)"
+              className={styles.filterSelect}
+              style={{ flex: "1 1 180px", height: 38 }}
+              value={auditActionFilter}
+              onChange={(e) => setAuditActionFilter(e.target.value)}
+            />
+            <input
+              type="text"
+              placeholder="Entity type (e.g. property, user)"
+              className={styles.filterSelect}
+              style={{ flex: "1 1 170px", height: 38 }}
+              value={auditEntityTypeFilter}
+              onChange={(e) => setAuditEntityTypeFilter(e.target.value)}
+            />
+            <input
+              type="text"
+              placeholder="Actor ID (UUID)"
+              className={styles.filterSelect}
+              style={{ flex: "1 1 170px", height: 38 }}
+              value={auditActorFilter}
+              onChange={(e) => setAuditActorFilter(e.target.value)}
+            />
+            <input
+              type="text"
+              placeholder="Entity ID (UUID)"
+              className={styles.filterSelect}
+              style={{ flex: "1 1 170px", height: 38 }}
+              value={auditEntityIdFilter}
+              onChange={(e) => setAuditEntityIdFilter(e.target.value)}
+            />
+            {(auditActionFilter ||
+              auditEntityTypeFilter ||
+              auditActorFilter ||
+              auditEntityIdFilter) && (
+              <button
+                type="button"
+                className={styles.actionBtnSecondary}
+                style={{ height: 38 }}
+                onClick={() => {
+                  setAuditActionFilter("");
+                  setAuditEntityTypeFilter("");
+                  setAuditActorFilter("");
+                  setAuditEntityIdFilter("");
+                }}
+              >
+                Clear
+              </button>
+            )}
           </div>
 
           {auditLoading ? (
@@ -1617,6 +2026,132 @@ export function AdminWorkstation({ role, activeTab }: AdminWorkstationProps) {
           )}
         </div>
       )}
+      {/* GLOBAL FINANCIAL DISPUTES TAB */}
+      {activeTab === "admin-disputes" && (
+        <div className={styles.sectionCard}>
+          <div className={styles.sectionHeader}>
+            <div>
+              <h2 className={styles.sectionTitle}>Financial & Deal Disputes</h2>
+              <p className={styles.sectionSubtitle}>
+                Review disputes raised on property sales and commission payouts.
+              </p>
+            </div>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              <select
+                className={styles.formSelect}
+                style={{ width: "auto" }}
+                value={disputeTypeFilter}
+                onChange={(e) => setDisputeTypeFilter(e.target.value as any)}
+              >
+                <option value="">All Types</option>
+                <option value="transaction">Sales / Transactions</option>
+                <option value="commission">Commissions</option>
+              </select>
+              <select
+                className={styles.formSelect}
+                style={{ width: "auto" }}
+                value={disputeStatusFilter}
+                onChange={(e) => setDisputeStatusFilter(e.target.value)}
+              >
+                <option value="">All Statuses</option>
+                <option value="open">Open</option>
+                <option value="resolved">Resolved</option>
+                <option value="rejected">Rejected</option>
+              </select>
+            </div>
+          </div>
+
+          {disputesLoading ? (
+            <div className={styles.emptyBlock}>Loading disputes...</div>
+          ) : disputes.length === 0 ? (
+            <div className={styles.emptyBlock}>No disputes match your filter.</div>
+          ) : (
+            <>
+              <div className={styles.tableResponsive}>
+                <table className={styles.dataTable}>
+                  <thead>
+                    <tr>
+                      <th className={styles.tableTh}>Type</th>
+                      <th className={styles.tableTh}>Property / Ref</th>
+                      <th className={styles.tableTh}>Reason</th>
+                      <th className={styles.tableTh}>Status</th>
+                      <th className={styles.tableTh}>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {disputesPagination.pagedItems.map((d) => {
+                      const targetHref =
+                        d.entity_type === "commission" || d.commission_id
+                          ? `/dashboard/commissions/${d.commission_id || d.entity_id}`
+                          : `/dashboard/transactions/${d.transaction_id || d.entity_id}`;
+                      return (
+                        <tr key={d.id} className={styles.tableRow}>
+                          <td className={styles.tableTd}>
+                            <strong style={{ textTransform: "capitalize" }}>
+                              {d.entity_type || (d.commission_id ? "commission" : "transaction")}
+                            </strong>
+                          </td>
+                          <td className={styles.tableTd}>
+                            <a
+                              href={targetHref}
+                              style={{ fontWeight: 700, color: "#000000", textDecoration: "underline" }}
+                            >
+                              {d.property_title || d.reference_code || d.id.slice(0, 8)}
+                            </a>
+                          </td>
+                          <td className={styles.tableTd}>{d.reason}</td>
+                          <td className={styles.tableTd}>
+                            <span
+                              className={`${styles.badge} ${
+                                d.status === "resolved"
+                                  ? styles.badgeResolved
+                                  : d.status === "rejected"
+                                  ? styles.badgeRejected
+                                  : styles.badgePending
+                              }`}
+                            >
+                              {d.status}
+                            </span>
+                          </td>
+                          <td className={styles.tableTd}>
+                            <div style={{ display: "flex", gap: 6 }}>
+                              {d.status === "open" && (
+                                <button
+                                  type="button"
+                                  className={styles.actionBtnPrimary}
+                                  style={{ padding: "4px 8px", fontSize: "0.7rem" }}
+                                  onClick={() => setActiveDispute(d)}
+                                >
+                                  Decide
+                                </button>
+                              )}
+                              <a
+                                href={targetHref}
+                                className={styles.actionBtnSecondary}
+                                style={{ padding: "4px 8px", fontSize: "0.7rem", textDecoration: "none" }}
+                              >
+                                View Record
+                              </a>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+              <Pagination
+                currentPage={disputesPagination.page}
+                totalItems={disputesPagination.totalItems}
+                pageSize={disputesPagination.pageSize}
+                onPageChange={disputesPagination.setPage}
+                itemName="disputes"
+              />
+            </>
+          )}
+        </div>
+      )}
+
       {/* REJECTION REASON MODAL (PROPERTY / TRANSACTION) */}
       {rejectModal && (
         <div className={styles.modalOverlay}>
@@ -1782,6 +2317,280 @@ export function AdminWorkstation({ role, activeTab }: AdminWorkstationProps) {
           </div>
         </div>
       )}
+
+      {/* INSPECT PROPERTY MODAL */}
+      {inspectProp && (
+        <div className={styles.modalOverlay}>
+          <div className={styles.modalBox}>
+            <button
+              type="button"
+              className={styles.modalCloseBtn}
+              onClick={() => setInspectProp(null)}
+            >
+              <X size={20} />
+            </button>
+            <h3 className={styles.modalTitle}>{inspectProp.title}</h3>
+            <p className={styles.modalDesc}>
+              Price: <strong>{Number(inspectProp.price).toLocaleString()} ETB</strong> &bull; Status:{" "}
+              <strong>{inspectProp.status.replace(/_/g, " ")}</strong>
+            </p>
+            {(inspectProp.primary_image_url || inspectProp.images?.[0]?.url) && (
+              <img
+                src={inspectProp.primary_image_url || inspectProp.images?.[0]?.url || ""}
+                alt={inspectProp.title}
+                style={{ width: "100%", height: 180, objectFit: "cover", marginBottom: 14, border: "1px solid #e5e7eb" }}
+              />
+            )}
+            <div style={{ fontSize: "0.85rem", color: "#374151", marginBottom: 16 }}>
+              <p style={{ margin: "4px 0" }}>
+                <strong>Area:</strong> {inspectProp.size_sqm ? `${inspectProp.size_sqm} m²` : "—"} &bull;{" "}
+                <strong>Beds:</strong> {inspectProp.bedrooms ?? "—"} &bull;{" "}
+                <strong>Baths:</strong> {inspectProp.bathrooms ?? "—"}
+              </p>
+              <p style={{ margin: "4px 0" }}>
+                <strong>Location:</strong> {inspectProp.location_name || inspectProp.address || "Addis Ababa"}
+              </p>
+              {inspectProp.description && (
+                <p style={{ margin: "8px 0 0", lineHeight: 1.5 }}>{inspectProp.description}</p>
+              )}
+            </div>
+            {inspectProp.status === "pending_approval" && (
+              <div style={{ display: "flex", gap: 10 }}>
+                <button
+                  type="button"
+                  className={styles.actionBtnPrimary}
+                  style={{ flex: 1, justifyContent: "center" }}
+                  onClick={async () => {
+                    const ok = await handleDecideProperty(inspectProp.id, "approved");
+                    if (ok) setInspectProp(null);
+                  }}
+                >
+                  Approve Listing
+                </button>
+                <button
+                  type="button"
+                  className={styles.actionBtnDanger}
+                  style={{ flex: 1, justifyContent: "center" }}
+                  onClick={() => {
+                    const p = inspectProp;
+                    setInspectProp(null);
+                    setRejectReasonText("");
+                    setRejectModal({
+                      kind: "property",
+                      id: p.id,
+                      title: p.title,
+                    });
+                  }}
+                >
+                  Reject
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* INSPECT USER MODAL */}
+      {inspectUser && (
+        <div className={styles.modalOverlay}>
+          <div className={styles.modalBox}>
+            <button
+              type="button"
+              className={styles.modalCloseBtn}
+              onClick={() => setInspectUser(null)}
+            >
+              <X size={20} />
+            </button>
+            <h3 className={styles.modalTitle}>{inspectUser.fullName}</h3>
+            <p className={styles.modalDesc}>
+              {inspectUser.email} &bull; {inspectUser.role.replace(/_/g, " ")}
+            </p>
+            <div style={{ fontSize: "0.85rem", color: "#374151", marginBottom: 16 }}>
+              <p style={{ margin: "4px 0" }}>
+                <strong>Account Status:</strong> {inspectUser.status}
+              </p>
+              <p style={{ margin: "4px 0" }}>
+                <strong>Email Verified:</strong>{" "}
+                {inspectUser.emailVerified ? "Verified" : "Not verified"}
+              </p>
+              <p style={{ margin: "4px 0" }}>
+                <strong>Joined:</strong>{" "}
+                {new Date(inspectUser.createdAt).toLocaleString()}
+              </p>
+            </div>
+            <div className={styles.formField}>
+              <label className={styles.formLabel}>Action Reason (Required to suspend/deactivate)</label>
+              <input
+                type="text"
+                className={styles.formInput}
+                placeholder="Optional note for suspension or deactivation"
+                value={userActionReason}
+                onChange={(e) => setUserActionReason(e.target.value)}
+              />
+            </div>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              {inspectUser.status !== "approved" && (
+                <button
+                  type="button"
+                  className={styles.actionBtnPrimary}
+                  onClick={async () => {
+                    await handleUpdateUserStatus(inspectUser.id, "approved");
+                    setInspectUser(null);
+                  }}
+                >
+                  Reactivate Account
+                </button>
+              )}
+              {inspectUser.status !== "suspended" && (
+                <button
+                  type="button"
+                  className={styles.actionBtnDanger}
+                  onClick={async () => {
+                    const res = await adminManagementApi.updateUserStatus(inspectUser.id, {
+                      action: "suspend",
+                      reason: userActionReason.trim() || "Suspended by administrator",
+                    });
+                    if (res.ok) {
+                      setUsers((prev) =>
+                        prev.map((item) =>
+                          item.id === inspectUser.id ? { ...item, status: "suspended" } : item
+                        )
+                      );
+                      setFeedback({ ok: true, msg: "User suspended." });
+                      setInspectUser(null);
+                    } else {
+                      setFeedback({ ok: false, msg: res.message || "Could not suspend user." });
+                    }
+                  }}
+                >
+                  Suspend
+                </button>
+              )}
+              {inspectUser.status !== "deactivated" && (
+                <button
+                  type="button"
+                  className={styles.actionBtnDanger}
+                  onClick={async () => {
+                    const res = await adminManagementApi.updateUserStatus(inspectUser.id, {
+                      action: "deactivate",
+                      reason: userActionReason.trim() || "Deactivated by administrator",
+                    });
+                    if (res.ok) {
+                      setUsers((prev) =>
+                        prev.map((item) =>
+                          item.id === inspectUser.id ? { ...item, status: "deactivated" } : item
+                        )
+                      );
+                      setFeedback({ ok: true, msg: "User deactivated." });
+                      setInspectUser(null);
+                    } else {
+                      setFeedback({ ok: false, msg: res.message || "Could not deactivate user." });
+                    }
+                  }}
+                >
+                  Deactivate
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* EDIT TAXONOMY MODAL */}
+      {editTaxModal && (
+        <div className={styles.modalOverlay}>
+          <div className={styles.modalBox}>
+            <button
+              type="button"
+              className={styles.modalCloseBtn}
+              onClick={() => setEditTaxModal(null)}
+            >
+              <X size={20} />
+            </button>
+            <h3 className={styles.modalTitle}>
+              Edit {editTaxModal.kind === "category" ? "Category" : "Location"}
+            </h3>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!editTaxModal.name.trim()) return;
+                const res =
+                  editTaxModal.kind === "category"
+                    ? await adminManagementApi.updateCategory(editTaxModal.id, {
+                        name: editTaxModal.name.trim(),
+                        description: editTaxModal.extra.trim() || undefined,
+                        is_active: editTaxModal.isActive,
+                      })
+                    : await adminManagementApi.updateLocation(editTaxModal.id, {
+                        name: editTaxModal.name.trim(),
+                        sub_city: editTaxModal.extra.trim() || undefined,
+                        is_active: editTaxModal.isActive,
+                      });
+                if (res.ok) {
+                  setEditTaxModal(null);
+                  setFeedback({ ok: true, msg: "Taxonomy item updated." });
+                  const [cRes, lRes] = await Promise.all([
+                    propertyApi.getCategories(true),
+                    propertyApi.getLocations(true),
+                  ]);
+                  if (cRes.ok && cRes.data) setCategories(cRes.data.categories || cRes.data.data || []);
+                  if (lRes.ok && lRes.data) setLocations(lRes.data.locations || lRes.data.data || []);
+                } else {
+                  setFeedback({ ok: false, msg: res.message || "Could not update taxonomy item." });
+                }
+              }}
+            >
+              <div className={styles.formField}>
+                <label className={styles.formLabel}>Name</label>
+                <input
+                  type="text"
+                  required
+                  className={styles.formInput}
+                  value={editTaxModal.name}
+                  onChange={(e) => setEditTaxModal({ ...editTaxModal, name: e.target.value })}
+                />
+              </div>
+              <div className={styles.formField}>
+                <label className={styles.formLabel}>
+                  {editTaxModal.kind === "category" ? "Description (Optional)" : "Sub-City (Optional)"}
+                </label>
+                <input
+                  type="text"
+                  className={styles.formInput}
+                  value={editTaxModal.extra}
+                  onChange={(e) => setEditTaxModal({ ...editTaxModal, extra: e.target.value })}
+                />
+              </div>
+              <button
+                type="submit"
+                className={styles.actionBtnPrimary}
+                style={{ width: "100%", justifyContent: "center" }}
+              >
+                Save Changes
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      <DisputeDecisionModal
+        dispute={activeDispute}
+        onClose={() => setActiveDispute(null)}
+        onDecided={() => {
+          setActiveDispute(null);
+          setFeedback({ ok: true, msg: "Dispute decision recorded." });
+          disputeApi
+            .listAll({
+              limit: 50,
+              status: disputeStatusFilter || undefined,
+              entityType: disputeTypeFilter || undefined,
+            })
+            .then((res) => {
+              if (res.ok && res.data) setDisputes(res.data.items || []);
+            });
+        }}
+        onError={(msg) => setFeedback({ ok: false, msg })}
+      />
     </div>
   );
 }

@@ -47,6 +47,7 @@ import { NotificationDrawer } from "./components/NotificationDrawer";
 import { BuyerWorkstation } from "./components/BuyerWorkstation";
 import { AgentDeveloperWorkstation } from "./components/AgentDeveloperWorkstation";
 import { AdminWorkstation } from "./components/AdminWorkstation";
+import { FinanceAdminWorkstation } from "./components/FinanceAdminWorkstation";
 import { Pagination, usePagination } from "../components/Pagination";
 
 const PROPERTY_TYPES = [
@@ -295,7 +296,10 @@ function DashboardContent() {
           referralApi.getBuyerReferrals().catch(() => ({ ok: false, data: null })),
         ]);
         const favs = favRes.data?.favorites || (favRes.data as any)?.data || [];
-        const tours = tourRes.data?.visits || (tourRes.data as any)?.data || [];
+        const tours =
+          (tourRes.data as any)?.data?.visits ||
+          tourRes.data?.visits ||
+          (Array.isArray((tourRes.data as any)?.data) ? (tourRes.data as any)?.data : []);
         const refs = refRes.data?.referrals || (refRes.data as any)?.data || [];
         setKpiData({
           shortlistCount: favs.length,
@@ -335,7 +339,7 @@ function DashboardContent() {
         const hist = res.data?.requests || res.data?.data;
         if (res.ok && hist) setVerificationHistory(hist);
       });
-    } else if (user.role === "admin" || user.role === "finance_admin") {
+    } else if (user.role === "admin") {
       adminApi.getPendingApplications().then((res) => {
         const reqs = res.data?.requests || res.data?.data || [];
         if (res.ok && Array.isArray(reqs)) setAdminRequests(reqs);
@@ -659,6 +663,13 @@ function DashboardContent() {
                   >
                     Recommendations
                   </button>
+                  <button
+                    type="button"
+                    className={`${styles.tabBtn} ${activeTab === "preferences" ? styles.tabBtnActive : ""}`}
+                    onClick={() => setActiveTab("preferences")}
+                  >
+                    Preferences
+                  </button>
                 </>
               )}
 
@@ -774,24 +785,22 @@ function DashboardContent() {
             </>
           )}
 
-          {(role === "admin" || role === "finance_admin") && (
+          {role === "admin" && (
             <>
               <button
                 type="button"
                 className={`${styles.tabBtn} ${activeTab === "admin-properties" ? styles.tabBtnActive : ""}`}
                 onClick={() => setActiveTab("admin-properties")}
               >
-                Pending Listings
+                Properties
               </button>
-              {role === "admin" && (
-                <button
-                  type="button"
-                  className={`${styles.tabBtn} ${activeTab === "admin" ? styles.tabBtnActive : ""}`}
-                  onClick={() => setActiveTab("admin")}
-                >
-                  Verification Queue
-                </button>
-              )}
+              <button
+                type="button"
+                className={`${styles.tabBtn} ${activeTab === "admin" ? styles.tabBtnActive : ""}`}
+                onClick={() => setActiveTab("admin")}
+              >
+                Verification Queue
+              </button>
               <button
                 type="button"
                 className={`${styles.tabBtn} ${activeTab === "admin-referrals" ? styles.tabBtnActive : ""}`}
@@ -812,6 +821,13 @@ function DashboardContent() {
                 onClick={() => setActiveTab("admin-commissions")}
               >
                 Commissions
+              </button>
+              <button
+                type="button"
+                className={`${styles.tabBtn} ${activeTab === "admin-disputes" ? styles.tabBtnActive : ""}`}
+                onClick={() => setActiveTab("admin-disputes")}
+              >
+                Disputes
               </button>
               <button
                 type="button"
@@ -852,6 +868,39 @@ function DashboardContent() {
                 }}
               >
                 Projects
+              </button>
+            </>
+          )}
+
+          {role === "finance_admin" && (
+            <>
+              <button
+                type="button"
+                className={`${styles.tabBtn} ${activeTab === "finance-transactions" ? styles.tabBtnActive : ""}`}
+                onClick={() => setActiveTab("finance-transactions")}
+              >
+                Closings & Deals
+              </button>
+              <button
+                type="button"
+                className={`${styles.tabBtn} ${activeTab === "finance-commissions" ? styles.tabBtnActive : ""}`}
+                onClick={() => setActiveTab("finance-commissions")}
+              >
+                Commissions & Payouts
+              </button>
+              <button
+                type="button"
+                className={`${styles.tabBtn} ${activeTab === "finance-disputes" ? styles.tabBtnActive : ""}`}
+                onClick={() => setActiveTab("finance-disputes")}
+              >
+                Disputes
+              </button>
+              <button
+                type="button"
+                className={`${styles.tabBtn} ${activeTab === "finance-reports" ? styles.tabBtnActive : ""}`}
+                onClick={() => setActiveTab("finance-reports")}
+              >
+                Finance Reports
               </button>
             </>
           )}
@@ -1045,7 +1094,7 @@ function DashboardContent() {
                   <div
                     className={styles.kpiCard}
                     style={{ cursor: "pointer" }}
-                    onClick={() => setActiveTab("admin-transactions")}
+                    onClick={() => setActiveTab("finance-transactions")}
                   >
                     <span className={styles.kpiLabel}>Verified Transactions</span>
                     <span className={styles.kpiValue}>
@@ -1059,7 +1108,7 @@ function DashboardContent() {
                   <div
                     className={styles.kpiCard}
                     style={{ cursor: "pointer" }}
-                    onClick={() => setActiveTab("admin-commissions")}
+                    onClick={() => setActiveTab("finance-commissions")}
                   >
                     <span className={styles.kpiLabel}>Total Commissions</span>
                     <span className={styles.kpiValue}>
@@ -1076,12 +1125,18 @@ function DashboardContent() {
                     <span className={styles.kpiSubtext}>Disbursed settlement earnings</span>
                   </div>
 
-                  <div className={styles.kpiCard}>
-                    <span className={styles.kpiLabel}>Outstanding Balance</span>
+                  <div
+                    className={styles.kpiCard}
+                    style={{ cursor: "pointer" }}
+                    onClick={() => setActiveTab("finance-disputes")}
+                  >
+                    <span className={styles.kpiLabel}>Outstanding / Disputes</span>
                     <span className={styles.kpiValue} style={{ color: "#d97706" }}>
                       {Number(kpiData?.commissions?.outstandingAmount ?? kpiData?.pending_payouts ?? 0).toLocaleString()} ETB
                     </span>
-                    <span className={styles.kpiSubtext}>Awaiting release</span>
+                    <span className={styles.kpiSubtext}>
+                      Open disputes: {kpiData?.openDisputes ?? 0}
+                    </span>
                   </div>
                 </>
               )}
@@ -1368,7 +1423,7 @@ function DashboardContent() {
                   marginTop: 12,
                 }}
               >
-                {(role === "admin" || role === "finance_admin") && (
+                {role === "admin" && (
                   <>
                     <button
                       type="button"
@@ -1404,6 +1459,35 @@ function DashboardContent() {
                     >
                       <Sliders size={14} />
                       <span>Reports</span>
+                    </button>
+                  </>
+                )}
+
+                {role === "finance_admin" && (
+                  <>
+                    <button
+                      type="button"
+                      className={styles.quickActionBtn}
+                      onClick={() => setActiveTab("finance-transactions")}
+                    >
+                      <FileCheck size={14} />
+                      <span>Verify Closings</span>
+                    </button>
+                    <button
+                      type="button"
+                      className={styles.quickActionBtn}
+                      onClick={() => setActiveTab("finance-commissions")}
+                    >
+                      <Sliders size={14} />
+                      <span>Commissions & Payouts</span>
+                    </button>
+                    <button
+                      type="button"
+                      className={styles.quickActionBtn}
+                      onClick={() => setActiveTab("finance-disputes")}
+                    >
+                      <ShieldAlert size={14} />
+                      <span>Review Disputes</span>
                     </button>
                   </>
                 )}
@@ -1501,9 +1585,9 @@ function DashboardContent() {
 
         {/* BUYER WORKSTATION TABS */}
         {role === "buyer" &&
-          ["favorites", "tours", "inquiries", "recommendations"].includes(activeTab) && (
-            <BuyerWorkstation activeTab={activeTab as any} />
-          )}
+          ["favorites", "tours", "inquiries", "recommendations", "preferences"].includes(
+            activeTab
+          ) && <BuyerWorkstation activeTab={activeTab as any} />}
 
         {/* AGENT & DEVELOPER WORKSTATION TABS */}
         {(role === "agent" || role === "developer") &&
@@ -1518,19 +1602,31 @@ function DashboardContent() {
             <AgentDeveloperWorkstation role={role} activeTab={activeTab as any} />
           )}
 
-        {/* ADMIN & FINANCE ADMIN WORKSTATION TABS */}
-        {(role === "admin" || role === "finance_admin") &&
+        {/* ADMIN WORKSTATION TABS */}
+        {role === "admin" &&
           [
             "admin-properties",
             "admin-referrals",
             "admin-transactions",
             "admin-commissions",
+            "admin-disputes",
             "admin-users",
             "admin-taxonomy",
             "admin-audit",
             "admin-reports",
           ].includes(activeTab) && (
             <AdminWorkstation role={role} activeTab={activeTab as any} />
+          )}
+
+        {/* FINANCE ADMIN WORKSTATION TABS */}
+        {role === "finance_admin" &&
+          [
+            "finance-transactions",
+            "finance-commissions",
+            "finance-disputes",
+            "finance-reports",
+          ].includes(activeTab) && (
+            <FinanceAdminWorkstation activeTab={activeTab as any} />
           )}
 
         {/* TAB: DEVELOPER PROJECTS (Task 3) */}
@@ -1663,7 +1759,7 @@ function DashboardContent() {
         )}
 
         {/* TAB: ADMIN PROJECTS DIRECTORY (Task 4) */}
-        {(role === "admin" || role === "finance_admin") && activeTab === "admin-projects" && (
+        {role === "admin" && activeTab === "admin-projects" && (
           <div className={styles.cardBox}>
             <div className={styles.cardHeader}>
               <span className={styles.cardPretitle}>Master Directory</span>

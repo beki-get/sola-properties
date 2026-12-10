@@ -805,6 +805,7 @@ export interface Property {
   price: number | string;
   payment_plan?: "cash" | "installment" | "mortgage";
   status: "draft" | "pending_approval" | "active" | "inactive" | "sold" | "rejected";
+  rejection_reason?: string | null;
   images?: PropertyImage[];
   primary_image_url?: string | null;
   created_at: string;
@@ -911,6 +912,15 @@ export interface PropertyVisit {
   status: "requested" | "scheduled" | "completed" | "cancelled" | "no_show";
   outcome?: "interested" | "not_interested" | "requested_another_visit" | null;
   outcome_notes?: string | null;
+  outcome_history?: Array<{
+    outcome: string;
+    outcomeNote?: string | null;
+    outcome_note?: string | null;
+    notes?: string | null;
+    recordedAt?: string;
+    recorded_at?: string;
+    recordedBy?: string;
+  }>;
   notes?: string | null;
   created_at: string;
   updated_at: string;
@@ -959,7 +969,11 @@ export interface Transaction {
 export interface TransactionDocument {
   id: string;
   transaction_id: string;
-  file_url: string;
+  file_url?: string;
+  url?: string;
+  file_name?: string;
+  mime_type?: string;
+  size_bytes?: number;
   document_type?: string;
   created_at: string;
 }
