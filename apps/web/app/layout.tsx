@@ -4,6 +4,18 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "Sola Properties | Verified Real Estate & Homes in Addis Ababa",
   description: "Find verified residential developments and properties across prime locations with transparent pricing.",
+  icons: {
+    icon: [
+      { url: "/favicon.ico" },
+      { url: "/favicon-96x96.png", sizes: "96x96", type: "image/png" },
+    ],
+    shortcut: "/favicon.ico",
+    apple: "/apple-touch-icon.png",
+  },
+  manifest: "/site.webmanifest",
+  appleWebApp: {
+    title: "Sola Properties",
+  },
 };
 
 import { AuthProvider } from "../context/AuthContext";

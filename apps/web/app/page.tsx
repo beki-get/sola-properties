@@ -27,6 +27,7 @@ import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
 import { authApi, propertyApi, Property } from "../lib/api";
 import { Navbar } from "./components/Navbar";
+import { BrandLogo } from "./components/BrandLogo";
 import styles from "./page.module.css";
 
 export default function SolaPropertiesPage() {
@@ -751,8 +752,9 @@ export default function SolaPropertiesPage() {
         {/* Architectural Ledger & Directory */}
         <div className={styles.footerLedgerGrid}>
           <div>
-            <div style={{ fontSize: "1.3rem", fontWeight: 850, letterSpacing: "-0.03em", marginBottom: 12 }}>
-              Sola Properties
+            <div style={{ display: "flex", alignItems: "center", gap: 10, fontSize: "1.3rem", fontWeight: 850, letterSpacing: "-0.03em", marginBottom: 12 }}>
+              <BrandLogo size={32} />
+              <span>Sola Properties</span>
             </div>
             <p style={{ color: "#8a93a5", lineHeight: 1.6, fontSize: "0.92rem", maxWidth: 300, marginBottom: 16 }}>
               A product of Solanova Tech Solutions. Curated homes and verified real estate platform across Addis Ababa, Ethiopia.

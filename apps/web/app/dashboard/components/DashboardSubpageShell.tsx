@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { ProtectedRoute, useAuth } from "../../../context/AuthContext";
 import { UserProfileMenu } from "../../components/UserProfileMenu";
+import { BrandLogo } from "../../components/BrandLogo";
 import { NotificationDrawer } from "./NotificationDrawer";
 import dashStyles from "../dashboard.module.css";
 
@@ -36,26 +37,7 @@ function ShellInner({
       <header className={dashStyles.dashHeader}>
         <div className={dashStyles.subpageHeaderLeft}>
           <Link href="/" className={dashStyles.brandLink}>
-            <div className={dashStyles.brandIcon}>
-              <svg
-                width="18"
-                height="18"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="#ffffff"
-                strokeWidth="2.5"
-              >
-                <circle cx="12" cy="12" r="4" />
-                <path d="M12 2v2" />
-                <path d="M12 20v2" />
-                <path d="m4.93 4.93 1.41 1.41" />
-                <path d="m17.66 17.66 1.41 1.41" />
-                <path d="M2 12h2" />
-                <path d="M20 12h2" />
-                <path d="m6.34 17.66-1.41 1.41" />
-                <path d="m19.07 4.93-1.41 1.41" />
-              </svg>
-            </div>
+            <BrandLogo size={34} />
             <span className={dashStyles.brandTextSubpage}>Sola Properties</span>
           </Link>
 
