@@ -3,24 +3,13 @@
 import React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { User } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
+import { UserProfileMenu } from "./UserProfileMenu";
 import styles from "./navbar.module.css";
 
 export function Navbar() {
   const pathname = usePathname();
   const { isAuthenticated, user } = useAuth();
-
-  const getInitials = (name?: string) => {
-    if (!name) return "U";
-    return name
-      .split(" ")
-      .filter(Boolean)
-      .map((n) => n[0])
-      .join("")
-      .slice(0, 2)
-      .toUpperCase();
-  };
 
   return (
     <header className={styles.header}>
@@ -76,12 +65,7 @@ export function Navbar() {
               Dashboard
             </Link>
 
-            <Link href="/profile" className={styles.userChip} title="Account Profile">
-              <div className={styles.userAvatar}>
-                {user.fullName ? getInitials(user.fullName) : <User size={14} />}
-              </div>
-              <span className={styles.userName}>{user.fullName || "My Account"}</span>
-            </Link>
+            <UserProfileMenu variant="navbar" />
           </>
         ) : (
           <>

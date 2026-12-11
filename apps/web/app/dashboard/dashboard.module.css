@@ -117,25 +117,6 @@
   color: #92400e;
 }
 
-.logoutBtn {
-  padding: 9px 18px;
-  background-color: #000000;
-  color: #ffffff;
-  font-size: 0.85rem;
-  font-weight: 750;
-  border: none !important;
-  border-radius: 0px !important;
-  cursor: pointer;
-  transition: all 0.2s ease;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.logoutBtn:hover {
-  background-color: #222222;
-}
-
 /* Main Container */
 .dashMain {
   max-width: 1320px;

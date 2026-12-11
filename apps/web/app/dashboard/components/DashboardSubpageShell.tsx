@@ -2,8 +2,9 @@
 
 import React from "react";
 import Link from "next/link";
-import { ArrowLeft, ShieldCheck } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { ProtectedRoute, useAuth } from "../../../context/AuthContext";
+import { UserProfileMenu } from "../../components/UserProfileMenu";
 import { NotificationDrawer } from "./NotificationDrawer";
 import dashStyles from "../dashboard.module.css";
 
@@ -25,14 +26,6 @@ function ShellInner({
   children,
 }: DashboardSubpageShellProps) {
   const { user, isLoading } = useAuth();
-
-  const initials = (user?.fullName || "U")
-    .split(" ")
-    .filter(Boolean)
-    .map((p) => p[0])
-    .join("")
-    .slice(0, 2)
-    .toUpperCase();
 
   const isRoleBlocked =
     !isLoading &&
@@ -88,18 +81,7 @@ function ShellInner({
 
         <div className={dashStyles.userNavRight}>
           <NotificationDrawer />
-          <Link href="/profile" className={dashStyles.userInfoBadge}>
-            <div className={dashStyles.userAvatar}>{initials}</div>
-            <div className={dashStyles.userTextWrap}>
-              <span className={dashStyles.userName}>{user?.fullName || "Account"}</span>
-              <span className={dashStyles.userRoleStatus}>
-                <ShieldCheck size={11} />
-                <span style={{ textTransform: "capitalize" }}>
-                  {(user?.role || "").replace(/_/g, " ")}
-                </span>
-              </span>
-            </div>
-          </Link>
+          <UserProfileMenu showStatusPill />
         </div>
       </header>
 

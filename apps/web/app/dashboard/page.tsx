@@ -10,7 +10,6 @@ import {
   Ban,
   CheckCircle2,
   AlertCircle,
-  LogOut,
   Building2,
   User,
   Sliders,
@@ -44,6 +43,7 @@ import {
 } from "../../lib/api";
 import styles from "./dashboard.module.css";
 import { NotificationDrawer } from "./components/NotificationDrawer";
+import { UserProfileMenu } from "../components/UserProfileMenu";
 import { BuyerWorkstation } from "./components/BuyerWorkstation";
 import { AgentDeveloperWorkstation } from "./components/AgentDeveloperWorkstation";
 import { AdminWorkstation } from "./components/AdminWorkstation";
@@ -78,7 +78,7 @@ const AMENITIES = [
 
 function DashboardContent() {
   const router = useRouter();
-  const { user, logout, refreshProfile } = useAuth();
+  const { user, refreshProfile } = useAuth();
 
   const [activeTab, setActiveTab] = useState<string>("overview");
 
@@ -510,48 +510,6 @@ function DashboardContent() {
         </Link>
 
         <div className={styles.userNavRight}>
-          <Link href="/profile" className={styles.userInfoBadge} title="Account Profile">
-            <div className={styles.userAvatar}>
-              {user?.fullName
-                ? user.fullName
-                    .split(" ")
-                    .filter(Boolean)
-                    .map((n) => n[0])
-                    .join("")
-                    .slice(0, 2)
-                    .toUpperCase()
-                : "U"}
-            </div>
-            <div className={styles.userTextWrap}>
-              <span className={styles.userName}>{user?.fullName || "My Account"}</span>
-              <div className={styles.userRoleStatus} style={{ display: "flex", gap: 6, alignItems: "center", marginTop: 2 }}>
-                <span className={styles.roleTag}>{role.replace("_", " ")}</span>
-                {status && status !== "approved" && (
-                  <span
-                    style={{
-                      fontSize: "0.72rem",
-                      fontWeight: 800,
-                      textTransform: "uppercase",
-                      letterSpacing: "0.04em",
-                      padding: "2px 8px",
-                      borderRadius: 3,
-                      backgroundColor:
-                        status === "rejected"
-                          ? "#fee2e2"
-                          : "#fef3c7",
-                      color:
-                        status === "rejected"
-                          ? "#991b1b"
-                          : "#92400e",
-                    }}
-                  >
-                    {status}
-                  </span>
-                )}
-              </div>
-            </div>
-          </Link>
-
           <Link
             href="/properties"
             className={styles.tabBtn}
@@ -562,10 +520,7 @@ function DashboardContent() {
 
           <NotificationDrawer />
 
-          <button type="button" className={styles.logoutBtn} onClick={() => logout()}>
-            <LogOut size={15} />
-            <span>Sign Out</span>
-          </button>
+          <UserProfileMenu showStatusPill />
         </div>
       </header>
 
