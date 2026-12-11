@@ -93,14 +93,16 @@ export async function updatePropertyStatus(
   try {
     const recipientIds = await getPropertyFavoriteBuyerIds(propertyId);
 
-    await notifyMany({
-      recipientIds,
-      type: "property_status_changed",
-      title: "Property availability updated",
-      message: `A property you favorited is now ${status}.`,
-      entityType: "property",
-      entityId: propertyId,
-    });
+    if (recipientIds.length > 0) {
+      await notifyMany({
+        recipientIds,
+        type: "property_status_changed",
+        title: "Property availability updated",
+        message: `A property you favorited is now ${status}.`,
+        entityType: "property",
+        entityId: propertyId,
+      });
+    }
   } catch (error) {
     logger.error(
       { err: error, propertyId },
