@@ -50,9 +50,6 @@ function LoginForm() {
         setErrorMsg(result.message || "Invalid credentials. Please try again.");
       } else {
         setSuccessMsg(result.message || "Signed in successfully. Initializing workspace...");
-        setTimeout(() => {
-          router.push(redirectUrl);
-        }, 800);
       }
     } catch (err: any) {
       setErrorMsg(err.message || "An unexpected error occurred.");

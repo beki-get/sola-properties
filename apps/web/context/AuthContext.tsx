@@ -126,11 +126,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const logout = async () => {
     setIsLoading(true);
-    await authApi.logout();
-    setUser(null);
-    setToken(null);
-    setIsLoading(false);
-    router.push("/login");
+    try {
+      await authApi.logout();
+    } finally {
+      setUser(null);
+      setToken(null);
+      setIsLoading(false);
+      router.replace("/login");
+    }
   };
 
   const refreshProfile = async () => {

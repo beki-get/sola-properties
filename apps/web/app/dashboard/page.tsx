@@ -85,6 +85,8 @@ function DashboardContent() {
   useEffect(() => {
     if ((user?.role === "agent" || user?.role === "developer") && user?.status !== "approved") {
       setActiveTab("verification");
+    } else if (user?.status === "approved") {
+      setActiveTab((prev) => (prev === "verification" ? "overview" : prev));
     }
   }, [user?.role, user?.status]);
   const [formFeedback, setFormFeedback] = useState<{
@@ -324,10 +326,12 @@ function DashboardContent() {
       loadBuyerData();
     } else if (user.role === "agent") {
       loadAgentProfile();
-      verificationApi.getMyHistory().then((res) => {
-        const hist = res.data?.requests || res.data?.data;
-        if (res.ok && hist) setVerificationHistory(hist);
-      });
+      if (user.status !== "approved") {
+        verificationApi.getMyHistory().then((res) => {
+          const hist = res.data?.requests || res.data?.data;
+          if (res.ok && hist) setVerificationHistory(hist);
+        });
+      }
     } else if (user.role === "developer") {
       loadDeveloperProfile();
       developerApi.getProjects().then((res) => {
@@ -335,10 +339,12 @@ function DashboardContent() {
           res.data?.result?.projects || res.data?.projects || (res.data as any)?.data || [];
         if (res.ok && Array.isArray(projs)) setDeveloperProjects(projs);
       });
-      verificationApi.getMyHistory().then((res) => {
-        const hist = res.data?.requests || res.data?.data;
-        if (res.ok && hist) setVerificationHistory(hist);
-      });
+      if (user.status !== "approved") {
+        verificationApi.getMyHistory().then((res) => {
+          const hist = res.data?.requests || res.data?.data;
+          if (res.ok && hist) setVerificationHistory(hist);
+        });
+      }
     } else if (user.role === "admin") {
       adminApi.getPendingApplications().then((res) => {
         const reqs = res.data?.requests || res.data?.data || [];
@@ -727,15 +733,6 @@ function DashboardContent() {
                 onClick={() => setActiveTab("commissions")}
               >
                 Commissions
-              </button>
-              <button
-                type="button"
-                className={`${styles.tabBtn} ${
-                  activeTab === "verification" ? styles.tabBtnActive : ""
-                }`}
-                onClick={() => setActiveTab("verification")}
-              >
-                Account Verification
               </button>
             </>
           )}
@@ -1795,17 +1792,36 @@ function DashboardContent() {
           </div>
         )}
 
-        {/* TAB: ACCOUNT VERIFICATION SUBMISSION (FE-005) */}
-        {(role === "agent" || role === "developer") && activeTab === "verification" && (
+        {/* TAB: ACCOUNT VERIFICATION SUBMISSION (only for unapproved agents/developers) */}
+        {(role === "agent" || role === "developer") &&
+          status !== "approved" &&
+          activeTab === "verification" && (() => {
+            const hasPendingApplication = verificationHistory.some(
+              (item) => item.status === "pending"
+            );
+            const canSubmitVerification = status !== "suspended" && !hasPendingApplication;
+
+            return (
           <div className={styles.cardBox}>
             <div className={styles.cardHeader}>
               <span className={styles.cardPretitle}>Account Compliance</span>
-              <h3 className={styles.cardTitle}>Account Verification Application</h3>
+              <h3 className={styles.cardTitle}>
+                {hasPendingApplication
+                  ? "Verification Under Compliance Review"
+                  : status === "suspended"
+                  ? "Account Verification Locked"
+                  : "Account Verification Application"}
+              </h3>
               <p className={styles.cardDesc}>
-                Submit government-issued trade licenses, tax identification, and business registration for audit.
+                {hasPendingApplication
+                  ? "Your compliance documents have been submitted and are locked while under review."
+                  : status === "suspended"
+                  ? "Suspended accounts cannot submit verification updates. Please contact support."
+                  : "Submit government-issued trade licenses, tax identification, and business registration for audit."}
               </p>
             </div>
 
+            {canSubmitVerification && (
             <form onSubmit={handleVerificationSubmit}>
               <div className={styles.formGrid2}>
                 <div className={styles.formField}>
@@ -1940,6 +1956,7 @@ function DashboardContent() {
                 <Send size={16} />
               </button>
             </form>
+            )}
 
             {/* Submission History Table */}
             {verificationHistory.length > 0 && (
@@ -2034,7 +2051,8 @@ function DashboardContent() {
               </div>
             )}
           </div>
-        )}
+            );
+          })()}
 
         {/* TAB: ADMIN DECISION PORTAL */}
         {role === "admin" && activeTab === "admin" && (
