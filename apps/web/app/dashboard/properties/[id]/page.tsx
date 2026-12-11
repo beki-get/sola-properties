@@ -687,7 +687,7 @@ export default function SellerPropertyStudioPage() {
                 </div>
               )}
 
-              <div className={styles.formGrid} style={{ gridTemplateColumns: "1fr 1fr 1fr 1fr" }}>
+              <div className={styles.formGrid4}>
                 <div className={styles.formField}>
                   <label className={styles.formLabel}>Size (m²)</label>
                   <input

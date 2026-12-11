@@ -75,7 +75,7 @@ export function Pagination({
         <strong style={{ color: "#111827" }}>{totalItems}</strong> {itemName}
       </div>
 
-      <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
         {/* Previous Button */}
         <button
           type="button"

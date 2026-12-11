@@ -1559,6 +1559,7 @@ export function AdminWorkstation({ role, activeTab }: AdminWorkstationProps) {
                     <label className={styles.formLabel}>Initial Password</label>
                     <input
                       type="password"
+                      autoComplete="new-password"
                       required
                       minLength={8}
                       placeholder="Minimum 8 characters"
@@ -1608,9 +1609,9 @@ export function AdminWorkstation({ role, activeTab }: AdminWorkstationProps) {
             </div>
           </div>
 
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 32 }}>
+          <div className={styles.twoColGrid}>
             {/* Categories */}
-            <div>
+            <div style={{ minWidth: 0 }}>
               <h3 style={{ fontSize: "1.1rem", fontWeight: 800, margin: "0 0 12px" }}>
                 Property Categories
               </h3>
@@ -1620,10 +1621,11 @@ export function AdminWorkstation({ role, activeTab }: AdminWorkstationProps) {
                   required
                   placeholder="New Category (e.g. Commercial Office)"
                   className={styles.formInput}
+                  style={{ flex: 1, minWidth: 0 }}
                   value={newCatName}
                   onChange={(e) => setNewCatName(e.target.value)}
                 />
-                <button type="submit" className={styles.actionBtnPrimary}>
+                <button type="submit" className={styles.actionBtnPrimary} style={{ flexShrink: 0 }}>
                   Add
                 </button>
               </form>
@@ -1639,18 +1641,19 @@ export function AdminWorkstation({ role, activeTab }: AdminWorkstationProps) {
                         display: "flex",
                         justifyContent: "space-between",
                         alignItems: "center",
+                        flexWrap: "wrap",
                         gap: 8,
                       }}
                     >
-                      <div>
-                        <span style={{ fontWeight: 700, fontSize: "0.85rem" }}>{c.name}</span>
+                      <div style={{ minWidth: 0 }}>
+                        <span style={{ fontWeight: 700, fontSize: "0.85rem", wordBreak: "break-word" }}>{c.name}</span>
                         {c.description && (
                           <div style={{ fontSize: "0.72rem", color: "#6b7280" }}>
                             {c.description}
                           </div>
                         )}
                       </div>
-                      <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                      <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
                         <span
                           className={`${styles.badge} ${
                             isActive ? styles.badgeActive : styles.badgeRejected
@@ -1702,7 +1705,7 @@ export function AdminWorkstation({ role, activeTab }: AdminWorkstationProps) {
             </div>
 
             {/* Locations */}
-            <div>
+            <div style={{ minWidth: 0 }}>
               <h3 style={{ fontSize: "1.1rem", fontWeight: 800, margin: "0 0 12px" }}>
                 Districts / Locations
               </h3>
@@ -1712,10 +1715,11 @@ export function AdminWorkstation({ role, activeTab }: AdminWorkstationProps) {
                   required
                   placeholder="District (e.g. Kazanchis)"
                   className={styles.formInput}
+                  style={{ flex: 1, minWidth: 0 }}
                   value={newLocName}
                   onChange={(e) => setNewLocName(e.target.value)}
                 />
-                <button type="submit" className={styles.actionBtnPrimary}>
+                <button type="submit" className={styles.actionBtnPrimary} style={{ flexShrink: 0 }}>
                   Add
                 </button>
               </form>
@@ -1731,14 +1735,15 @@ export function AdminWorkstation({ role, activeTab }: AdminWorkstationProps) {
                         display: "flex",
                         justifyContent: "space-between",
                         alignItems: "center",
+                        flexWrap: "wrap",
                         gap: 8,
                       }}
                     >
-                      <span style={{ fontWeight: 700, fontSize: "0.85rem" }}>
+                      <span style={{ fontWeight: 700, fontSize: "0.85rem", wordBreak: "break-word" }}>
                         {l.name}
                         {l.sub_city ? ` (${l.sub_city})` : ""}
                       </span>
-                      <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                      <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
                         <span
                           className={`${styles.badge} ${
                             isActive ? styles.badgeActive : styles.badgeRejected

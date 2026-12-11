@@ -282,11 +282,13 @@ function DashboardContent() {
           setKpiData(res.data.report || (res.data as any).data || null);
         }
       } else if (user.role === "agent") {
+        if (user.status !== "approved") return;
         const res = await reportApi.getAgentReport();
         if (res.ok && res.data) {
           setKpiData(res.data.report || (res.data as any).data || null);
         }
       } else if (user.role === "developer") {
+        if (user.status !== "approved") return;
         const res = await reportApi.getDeveloperReport();
         if (res.ok && res.data) {
           setKpiData(res.data.report || (res.data as any).data || null);
@@ -325,21 +327,23 @@ function DashboardContent() {
     if (user.role === "buyer") {
       loadBuyerData();
     } else if (user.role === "agent") {
-      loadAgentProfile();
-      if (user.status !== "approved") {
+      if (user.status === "approved") {
+        loadAgentProfile();
+      } else {
         verificationApi.getMyHistory().then((res) => {
           const hist = res.data?.requests || res.data?.data;
           if (res.ok && hist) setVerificationHistory(hist);
         });
       }
     } else if (user.role === "developer") {
-      loadDeveloperProfile();
-      developerApi.getProjects().then((res) => {
-        const projs =
-          res.data?.result?.projects || res.data?.projects || (res.data as any)?.data || [];
-        if (res.ok && Array.isArray(projs)) setDeveloperProjects(projs);
-      });
-      if (user.status !== "approved") {
+      if (user.status === "approved") {
+        loadDeveloperProfile();
+        developerApi.getProjects().then((res) => {
+          const projs =
+            res.data?.result?.projects || res.data?.projects || (res.data as any)?.data || [];
+          if (res.ok && Array.isArray(projs)) setDeveloperProjects(projs);
+        });
+      } else {
         verificationApi.getMyHistory().then((res) => {
           const hist = res.data?.requests || res.data?.data;
           if (res.ok && hist) setVerificationHistory(hist);
@@ -516,11 +520,7 @@ function DashboardContent() {
         </Link>
 
         <div className={styles.userNavRight}>
-          <Link
-            href="/properties"
-            className={styles.tabBtn}
-            style={{ fontSize: "0.82rem", textDecoration: "none", padding: "8px 12px", border: "1px solid #000" }}
-          >
+          <Link href="/properties" className={styles.catalogNavBtn}>
             Catalog
           </Link>
 
@@ -1748,38 +1748,40 @@ function DashboardContent() {
             {adminProjects.length === 0 ? (
               <p style={{ color: "#6a717e" }}>No projects found under this filter.</p>
             ) : (
-              <table className={styles.historyTable}>
-                <thead>
-                  <tr>
-                    <th>Project Name</th>
-                    <th>Location</th>
-                    <th>Developer ID</th>
-                    <th>Created</th>
-                    <th>Status</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {adminProjects.map((proj) => (
-                    <tr key={proj.id}>
-                      <td style={{ fontWeight: 800 }}>{proj.name}</td>
-                      <td>{proj.location}</td>
-                      <td style={{ fontSize: "0.75rem", fontFamily: "monospace" }}>
-                        {proj.developer_id.slice(0, 8)}...
-                      </td>
-                      <td>{new Date(proj.created_at).toLocaleDateString()}</td>
-                      <td>
-                        <span
-                          className={`${styles.projectStatusPill} ${
-                            proj.status === "active" ? styles.statusActive : styles.statusInactive
-                          }`}
-                        >
-                          {proj.status}
-                        </span>
-                      </td>
+              <div className={styles.tableResponsive}>
+                <table className={styles.historyTable}>
+                  <thead>
+                    <tr>
+                      <th>Project Name</th>
+                      <th>Location</th>
+                      <th>Developer ID</th>
+                      <th>Created</th>
+                      <th>Status</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {adminProjects.map((proj) => (
+                      <tr key={proj.id}>
+                        <td style={{ fontWeight: 800 }}>{proj.name}</td>
+                        <td>{proj.location}</td>
+                        <td style={{ fontSize: "0.75rem", fontFamily: "monospace" }}>
+                          {proj.developer_id.slice(0, 8)}...
+                        </td>
+                        <td>{new Date(proj.created_at).toLocaleDateString()}</td>
+                        <td>
+                          <span
+                            className={`${styles.projectStatusPill} ${
+                              proj.status === "active" ? styles.statusActive : styles.statusInactive
+                            }`}
+                          >
+                            {proj.status}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             )}
 
             <Pagination
@@ -1964,7 +1966,8 @@ function DashboardContent() {
                 <h4 style={{ fontSize: "1.1rem", fontWeight: 800, marginBottom: 12 }}>
                   Application Submission History
                 </h4>
-                <table className={styles.historyTable}>
+                <div className={styles.tableResponsive}>
+                  <table className={styles.historyTable}>
                   <thead>
                     <tr>
                       <th>Entity Name</th>
@@ -2041,6 +2044,7 @@ function DashboardContent() {
                     })}
                   </tbody>
                 </table>
+                </div>
                 <Pagination
                   currentPage={verificationHistoryPagination.page}
                   totalItems={verificationHistoryPagination.totalItems}

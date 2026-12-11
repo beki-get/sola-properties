@@ -231,7 +231,7 @@
 
 .formGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
   gap: 20px;
 }
 
@@ -286,6 +286,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 14px;
   padding: 16px 0;
   border-bottom: 1px solid #e2e6ec;
 }
@@ -316,6 +317,7 @@
   height: 22px;
   accent-color: #000000;
   cursor: pointer;
+  flex-shrink: 0;
 }
 
 /* Action Buttons */

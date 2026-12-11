@@ -166,8 +166,9 @@
 }
 
 .searchWrap {
-  flex: 1;
-  min-width: 260px;
+  flex: 1 1 220px;
+  min-width: 0;
+  width: 100%;
   max-width: 480px;
   position: relative;
   display: flex;
@@ -261,7 +262,7 @@
 
 .projectsGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
   gap: 28px;
 }
 

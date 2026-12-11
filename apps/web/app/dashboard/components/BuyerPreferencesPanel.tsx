@@ -205,7 +205,7 @@ export function BuyerPreferencesPanel() {
             </div>
           </div>
 
-          <div className={styles.formGrid} style={{ gridTemplateColumns: "1fr 1fr 1fr" }}>
+          <div className={styles.formGrid3}>
             <div className={styles.formField}>
               <label className={styles.formLabel}>Minimum Size (m²)</label>
               <input

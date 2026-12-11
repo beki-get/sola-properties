@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import { Bell, X, CheckCheck } from "lucide-react";
+import { useAuth } from "../../../context/AuthContext";
 import { InAppNotification, notificationApi } from "../../../lib/api";
 import styles from "./workstations.module.css";
 
@@ -10,12 +11,15 @@ interface NotificationDrawerProps {
 }
 
 export function NotificationDrawer({ onUnreadChange }: NotificationDrawerProps) {
+  const { user } = useAuth();
+  const canUseNotifications = user?.status === "approved";
   const [isOpen, setIsOpen] = useState(false);
   const [notifications, setNotifications] = useState<InAppNotification[]>([]);
   const [unreadCount, setUnreadCount] = useState<number>(0);
   const [loading, setLoading] = useState(false);
 
-  const fetchUnread = async () => {
+  const fetchUnread = useCallback(async () => {
+    if (!canUseNotifications) return;
     try {
       const res = await notificationApi.getUnreadCount();
       if (res.ok && res.data) {
@@ -26,9 +30,10 @@ export function NotificationDrawer({ onUnreadChange }: NotificationDrawerProps) 
     } catch {
       // Ignore poll fail
     }
-  };
+  }, [canUseNotifications, onUnreadChange]);
 
   const fetchList = async () => {
+    if (!canUseNotifications) return;
     setLoading(true);
     try {
       const res = await notificationApi.list();
@@ -48,10 +53,15 @@ export function NotificationDrawer({ onUnreadChange }: NotificationDrawerProps) 
   };
 
   useEffect(() => {
+    if (!canUseNotifications) return;
     fetchUnread();
     const timer = setInterval(fetchUnread, 30000); // 30s poll
     return () => clearInterval(timer);
-  }, []);
+  }, [canUseNotifications, fetchUnread]);
+
+  if (!canUseNotifications) {
+    return null;
+  }
 
   const handleOpen = () => {
     setIsOpen(true);

@@ -34,7 +34,7 @@ function ShellInner({
   return (
     <div className={dashStyles.dashWrapper}>
       <header className={dashStyles.dashHeader}>
-        <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
+        <div className={dashStyles.subpageHeaderLeft}>
           <Link href="/" className={dashStyles.brandLink}>
             <div className={dashStyles.brandIcon}>
               <svg
@@ -56,24 +56,10 @@ function ShellInner({
                 <path d="m19.07 4.93-1.41 1.41" />
               </svg>
             </div>
-            <span>Sola Properties</span>
+            <span className={dashStyles.brandTextSubpage}>Sola Properties</span>
           </Link>
 
-          <Link
-            href={backHref}
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: 6,
-              padding: "6px 12px",
-              border: "1px solid #d1d5db",
-              background: "#ffffff",
-              color: "#111827",
-              fontSize: "0.78rem",
-              fontWeight: 700,
-              textDecoration: "none",
-            }}
-          >
+          <Link href={backHref} className={dashStyles.subpageBackBtn}>
             <ArrowLeft size={14} />
             <span>{backLabel}</span>
           </Link>
@@ -85,7 +71,7 @@ function ShellInner({
         </div>
       </header>
 
-      <main style={{ maxWidth: 1200, width: "100%", margin: "0 auto", padding: "32px 24px 64px" }}>
+      <main className={dashStyles.subpageMain}>
         <div style={{ marginBottom: 24 }}>
           <h1
             style={{

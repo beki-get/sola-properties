@@ -1,8 +1,9 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { Menu, X } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { UserProfileMenu } from "./UserProfileMenu";
 import styles from "./navbar.module.css";
@@ -10,6 +11,11 @@ import styles from "./navbar.module.css";
 export function Navbar() {
   const pathname = usePathname();
   const { isAuthenticated, user } = useAuth();
+  const [mobileOpen, setMobileOpen] = useState(false);
+
+  useEffect(() => {
+    setMobileOpen(false);
+  }, [pathname]);
 
   return (
     <header className={styles.header}>
@@ -77,7 +83,72 @@ export function Navbar() {
             </Link>
           </>
         )}
+
+        <button
+          type="button"
+          className={styles.mobileMenuBtn}
+          aria-label={mobileOpen ? "Close navigation menu" : "Open navigation menu"}
+          aria-expanded={mobileOpen}
+          onClick={() => setMobileOpen((prev) => !prev)}
+        >
+          {mobileOpen ? <X size={20} /> : <Menu size={20} />}
+        </button>
       </div>
+
+      {mobileOpen && (
+        <nav className={styles.mobileDrawer} aria-label="Mobile Navigation">
+          <Link
+            href="/properties"
+            className={`${styles.mobileNavLink} ${pathname === "/properties" ? styles.mobileNavLinkActive : ""}`}
+            onClick={() => setMobileOpen(false)}
+          >
+            Properties
+          </Link>
+          <Link
+            href="/projects"
+            className={`${styles.mobileNavLink} ${pathname.startsWith("/projects") ? styles.mobileNavLinkActive : ""}`}
+            onClick={() => setMobileOpen(false)}
+          >
+            Developments
+          </Link>
+          <Link
+            href="/properties/compare"
+            className={`${styles.mobileNavLink} ${pathname === "/properties/compare" ? styles.mobileNavLinkActive : ""}`}
+            onClick={() => setMobileOpen(false)}
+          >
+            Compare
+          </Link>
+
+          <div className={styles.mobileDrawerFooter}>
+            {isAuthenticated && user ? (
+              <Link
+                href="/dashboard"
+                className={styles.mobilePrimaryLink}
+                onClick={() => setMobileOpen(false)}
+              >
+                Open Dashboard
+              </Link>
+            ) : (
+              <>
+                <Link
+                  href="/login"
+                  className={styles.mobileSecondaryLink}
+                  onClick={() => setMobileOpen(false)}
+                >
+                  Sign In
+                </Link>
+                <Link
+                  href="/register"
+                  className={styles.mobilePrimaryLink}
+                  onClick={() => setMobileOpen(false)}
+                >
+                  Register
+                </Link>
+              </>
+            )}
+          </div>
+        </nav>
+      )}
     </header>
   );
 }

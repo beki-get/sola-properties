@@ -73,6 +73,9 @@
   .authCard {
     padding: 32px 24px;
   }
+  .roleSelector {
+    grid-template-columns: 1fr;
+  }
 }
 
 .authBadge {

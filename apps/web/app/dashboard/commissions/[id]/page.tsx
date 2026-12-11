@@ -411,7 +411,7 @@ export default function CommissionStatementPage() {
                 <h4 style={{ fontSize: "0.9rem", fontWeight: 800, margin: "0 0 10px" }}>
                   Record New Payment
                 </h4>
-                <div className={styles.formGrid} style={{ gridTemplateColumns: "1fr 1fr 1fr" }}>
+                <div className={styles.formGrid3}>
                   <div className={styles.formField}>
                     <label className={styles.formLabel}>Amount (ETB)</label>
                     <input

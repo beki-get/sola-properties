@@ -139,6 +139,7 @@
   top: calc(100% + 8px);
   right: 0;
   min-width: 224px;
+  max-width: calc(100vw - 24px);
   background-color: #ffffff;
   border: 1px solid #e5e7eb;
   border-radius: 0px !important;
@@ -199,8 +200,19 @@
   background-color: #fef2f2;
 }
 
-@media (max-width: 600px) {
+@media (max-width: 640px) {
   .navName {
     display: none;
+  }
+  .userTextWrap {
+    display: none;
+  }
+  .dashTrigger {
+    padding: 4px 6px;
+    gap: 6px;
+  }
+  .navTrigger {
+    padding: 4px 6px 4px 4px;
+    gap: 6px;
   }
 }
