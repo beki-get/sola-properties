@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext, useState, useCallback, useId } from "react";
+import React, { createContext, useContext, useState, useCallback, useRef } from "react";
 import { CheckCircle2, AlertTriangle, AlertCircle, Info, X } from "lucide-react";
 
 export type ToastType = "info" | "success" | "warning" | "error";
@@ -23,25 +23,76 @@ interface ToastContextValue {
 
 const ToastContext = createContext<ToastContextValue | undefined>(undefined);
 
+const TOAST_THEMES: Record<
+  ToastType,
+  {
+    bg: string;
+    border: string;
+    accent: string;
+    text: string;
+    iconColor: string;
+  }
+> = {
+  success: {
+    bg: "#ecfdf5",
+    border: "#a7f3d0",
+    accent: "#10b981",
+    text: "#065f46",
+    iconColor: "#059669",
+  },
+  warning: {
+    bg: "#fffbeb",
+    border: "#fde68a",
+    accent: "#f59e0b",
+    text: "#92400e",
+    iconColor: "#d97706",
+  },
+  error: {
+    bg: "#fef2f2",
+    border: "#fecaca",
+    accent: "#ef4444",
+    text: "#991b1b",
+    iconColor: "#dc2626",
+  },
+  info: {
+    bg: "#ffffff",
+    border: "#e2e8f0",
+    accent: "#000000",
+    text: "#111827",
+    iconColor: "#111827",
+  },
+};
+
 export function ToastProvider({ children }: { children: React.ReactNode }) {
   const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const timersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
 
   const removeToast = useCallback((id: string) => {
+    const timer = timersRef.current.get(id);
+    if (timer) {
+      clearTimeout(timer);
+      timersRef.current.delete(id);
+    }
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
   const showToast = useCallback(
     (message: string, type: ToastType = "info", duration = 4000) => {
       const id = `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
-      setToasts((prev) => [...prev, { id, message, type }]);
+
+      setToasts((prev) => [
+        ...prev.filter((t) => !(t.message === message && t.type === type)),
+        { id, message, type },
+      ]);
 
       if (duration > 0) {
-        setTimeout(() => {
+        const timer = setTimeout(() => {
           removeToast(id);
         }, duration);
+        timersRef.current.set(id, timer);
       }
     },
-    [removeToast]
+    [removeToast],
   );
 
   const toast = {
@@ -61,52 +112,46 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
         aria-label="Notifications"
         style={{
           position: "fixed",
-          top: 24,
-          right: 24,
+          top: 84,
+          right: 20,
           zIndex: 99999,
           display: "flex",
           flexDirection: "column",
           gap: 10,
-          maxWidth: 420,
-          width: "calc(100vw - 48px)",
+          maxWidth: 400,
+          width: "calc(100vw - 40px)",
           pointerEvents: "none",
         }}
       >
         {toasts.map((item) => {
+          const theme = TOAST_THEMES[item.type] || TOAST_THEMES.info;
           const icon =
             item.type === "success" ? (
-              <CheckCircle2 size={18} color="#10b981" style={{ flexShrink: 0 }} />
+              <CheckCircle2 size={18} color={theme.iconColor} style={{ flexShrink: 0, marginTop: 1 }} />
             ) : item.type === "warning" ? (
-              <AlertTriangle size={18} color="#f59e0b" style={{ flexShrink: 0 }} />
+              <AlertTriangle size={18} color={theme.iconColor} style={{ flexShrink: 0, marginTop: 1 }} />
             ) : item.type === "error" ? (
-              <AlertCircle size={18} color="#ef4444" style={{ flexShrink: 0 }} />
+              <AlertCircle size={18} color={theme.iconColor} style={{ flexShrink: 0, marginTop: 1 }} />
             ) : (
-              <Info size={18} color="#60a5fa" style={{ flexShrink: 0 }} />
+              <Info size={18} color={theme.iconColor} style={{ flexShrink: 0, marginTop: 1 }} />
             );
-
-          const borderColor =
-            item.type === "success"
-              ? "rgba(16, 185, 129, 0.3)"
-              : item.type === "warning"
-              ? "rgba(245, 158, 11, 0.4)"
-              : item.type === "error"
-              ? "rgba(239, 68, 68, 0.4)"
-              : "rgba(255, 255, 255, 0.15)";
 
           return (
             <div
               key={item.id}
+              data-toast-item="true"
               style={{
                 pointerEvents: "auto",
                 display: "flex",
                 alignItems: "flex-start",
                 gap: 12,
-                padding: "14px 18px",
-                backgroundColor: "#0a0d14",
-                color: "#f9fafb",
-                border: `1px solid ${borderColor}`,
-                boxShadow:
-                  "0 10px 25px -5px rgba(0, 0, 0, 0.5), 0 8px 10px -6px rgba(0, 0, 0, 0.4)",
+                padding: "13px 16px",
+                backgroundColor: theme.bg,
+                color: theme.text,
+                border: `1px solid ${theme.border}`,
+                borderLeft: `4px solid ${theme.accent}`,
+                borderRadius: 0,
+                boxShadow: "0 12px 28px -6px rgba(0, 0, 0, 0.12)",
                 animation: "toastSlideIn 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards",
               }}
             >
@@ -114,10 +159,10 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
               <div
                 style={{
                   flex: 1,
-                  fontSize: "0.88rem",
+                  fontSize: "0.86rem",
                   lineHeight: "1.45",
-                  fontWeight: 500,
-                  color: "#f3f4f6",
+                  fontWeight: 700,
+                  color: theme.text,
                 }}
               >
                 {item.message}
@@ -132,13 +177,14 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
                   padding: 2,
                   margin: "-2px -4px 0 0",
                   cursor: "pointer",
-                  color: "#9ca3af",
+                  color: theme.text,
+                  opacity: 0.65,
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "center",
                 }}
-                onMouseEnter={(e) => (e.currentTarget.style.color = "#ffffff")}
-                onMouseLeave={(e) => (e.currentTarget.style.color = "#9ca3af")}
+                onMouseEnter={(e) => (e.currentTarget.style.opacity = "1")}
+                onMouseLeave={(e) => (e.currentTarget.style.opacity = "0.65")}
               >
                 <X size={16} />
               </button>

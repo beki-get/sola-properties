@@ -172,19 +172,20 @@ function PropertiesCatalogContent() {
   };
 
   const toggleCompare = (propertyId: string) => {
-    setComparedIds((prev) => {
-      if (prev.includes(propertyId)) {
-        showToast("Removed from comparison list.", "info");
-        return prev.filter((id) => id !== propertyId);
-      } else {
-        if (prev.length >= 4) {
-          showToast("You can compare up to 4 residences simultaneously.", "warning");
-          return prev;
-        }
-        showToast(`Added to comparison (${prev.length + 1}/4).`, "success");
-        return [...prev, propertyId];
-      }
-    });
+    if (comparedIds.includes(propertyId)) {
+      setComparedIds((prev) => prev.filter((id) => id !== propertyId));
+      showToast("Removed from comparison list.", "info");
+      return;
+    }
+
+    if (comparedIds.length >= 4) {
+      showToast("You can compare up to 4 residences simultaneously.", "warning");
+      return;
+    }
+
+    const nextCount = comparedIds.length + 1;
+    setComparedIds((prev) => (prev.includes(propertyId) ? prev : [...prev, propertyId]));
+    showToast(`Added to comparison (${nextCount}/4).`, "success");
   };
 
   return (
@@ -328,7 +329,7 @@ function PropertiesCatalogContent() {
           </div>
           {comparedIds.length > 0 && (
             <span style={{ fontSize: "0.82rem", color: "#059669", fontWeight: 700 }}>
-              {comparedIds.length} residences selected for comparison
+              {comparedIds.length} {comparedIds.length === 1 ? "residence" : "residences"} selected for comparison
             </span>
           )}
         </div>
