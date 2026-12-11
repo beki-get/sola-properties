@@ -404,26 +404,32 @@ export default function SellerPropertyStudioPage() {
               <DollarSign size={20} color="#6b7280" />
             </div>
 
-            <form
-              onSubmit={handleUpdatePrice}
-              style={{ display: "flex", gap: 12, alignItems: "flex-end", flexWrap: "wrap" }}
-            >
-              <div style={{ flex: "1 1 260px" }}>
-                <label className={styles.formLabel}>Asking Price (ETB)</label>
-                <input
-                  type="number"
-                  min={1}
-                  required
-                  className={styles.formInput}
-                  value={priceValue}
-                  onChange={(e) => setPriceValue(e.target.value)}
-                />
+            {property.status !== "active" ? (
+              <div className={styles.emptyBlock}>
+                Asking price updates are available while a listing status is <strong>active</strong>.
               </div>
-              <button type="submit" disabled={savingPrice} className={styles.actionBtnPrimary}>
-                <Save size={14} />
-                <span>{savingPrice ? "Updating..." : "Update Price"}</span>
-              </button>
-            </form>
+            ) : (
+              <form
+                onSubmit={handleUpdatePrice}
+                style={{ display: "flex", gap: 12, alignItems: "flex-end", flexWrap: "wrap" }}
+              >
+                <div style={{ flex: "1 1 260px" }}>
+                  <label className={styles.formLabel}>Asking Price (ETB)</label>
+                  <input
+                    type="number"
+                    min={1}
+                    required
+                    className={styles.formInput}
+                    value={priceValue}
+                    onChange={(e) => setPriceValue(e.target.value)}
+                  />
+                </div>
+                <button type="submit" disabled={savingPrice} className={styles.actionBtnPrimary}>
+                  <Save size={14} />
+                  <span>{savingPrice ? "Updating..." : "Update Price"}</span>
+                </button>
+              </form>
+            )}
           </div>
 
           {/* Photo Gallery Section */}
@@ -753,10 +759,17 @@ export default function SellerPropertyStudioPage() {
                 </div>
               </div>
 
-              <button type="submit" disabled={savingDetails} className={styles.actionBtnPrimary}>
-                <Save size={14} />
-                <span>{savingDetails ? "Saving..." : "Save Changes"}</span>
-              </button>
+              {property.status === "draft" || property.status === "pending_approval" ? (
+                <button type="submit" disabled={savingDetails} className={styles.actionBtnPrimary}>
+                  <Save size={14} />
+                  <span>{savingDetails ? "Saving..." : "Save Changes"}</span>
+                </button>
+              ) : (
+                <p style={{ margin: 0, fontSize: "0.84rem", color: "#6b7280" }}>
+                  Property details are locked once approved or sold. You can still manage photos
+                  {property.status === "active" ? " and update the price above." : "."}
+                </p>
+              )}
             </form>
           </div>
 

@@ -911,6 +911,7 @@ export interface PropertyVisit {
   location?: string | null;
   status: "requested" | "scheduled" | "completed" | "cancelled" | "no_show";
   outcome?: "interested" | "not_interested" | "requested_another_visit" | null;
+  outcome_note?: string | null;
   outcome_notes?: string | null;
   outcome_history?: Array<{
     outcome: string;
@@ -1883,7 +1884,7 @@ export const disputeApi = {
     ),
 
   listTransactionDisputes: (transactionId: string) =>
-    apiRequest<{ disputes?: Dispute[]; data?: Dispute[] }>(
+    apiRequest<{ items?: Dispute[]; disputes?: Dispute[]; data?: Dispute[] }>(
       `/api/v1/disputes/${transactionId}/disputes`
     ),
 
@@ -1897,7 +1898,7 @@ export const disputeApi = {
     ),
 
   listCommissionDisputes: (commissionId: string) =>
-    apiRequest<{ disputes?: Dispute[]; data?: Dispute[] }>(
+    apiRequest<{ items?: Dispute[]; disputes?: Dispute[]; data?: Dispute[] }>(
       `/api/v1/disputes/commissions/${commissionId}/disputes`
     ),
 

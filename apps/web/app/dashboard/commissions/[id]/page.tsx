@@ -61,7 +61,7 @@ export default function CommissionStatementPage() {
         setFeedback({ ok: false, msg: stmtRes.message || "Could not load commission statement." });
       }
       if (dispRes.ok && dispRes.data) {
-        setDisputes(dispRes.data.disputes || dispRes.data.data || []);
+        setDisputes(dispRes.data.items || dispRes.data.disputes || dispRes.data.data || []);
       }
     } finally {
       setLoading(false);

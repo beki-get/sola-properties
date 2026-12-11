@@ -639,7 +639,9 @@ export default function ReferralOperationsRoomPage() {
                           {v.outcome && (
                             <div style={{ fontSize: "0.82rem", color: "#111827", marginTop: 4 }}>
                               Outcome: <strong>{v.outcome.replace(/_/g, " ")}</strong>
-                              {v.outcome_notes ? ` — ${v.outcome_notes}` : ""}
+                              {v.outcome_note || v.outcome_notes
+                                ? ` — ${v.outcome_note || v.outcome_notes}`
+                                : ""}
                             </div>
                           )}
                         </div>

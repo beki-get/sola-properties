@@ -76,7 +76,6 @@ export function FinanceAdminWorkstation({ activeTab }: FinanceAdminWorkstationPr
   const disputePagination = usePagination(disputes, 10);
 
   const loadTab = useCallback(async () => {
-    setFeedback(null);
     if (activeTab === "finance-transactions") {
       setTxLoading(true);
       const res = await transactionApi.list({
@@ -124,6 +123,10 @@ export function FinanceAdminWorkstation({ activeTab }: FinanceAdminWorkstationPr
       setReportLoading(false);
     }
   }, [activeTab, txStatusFilter, commStatusFilter, disputeStatusFilter, disputeTypeFilter]);
+
+  useEffect(() => {
+    setFeedback(null);
+  }, [activeTab]);
 
   useEffect(() => {
     loadTab();

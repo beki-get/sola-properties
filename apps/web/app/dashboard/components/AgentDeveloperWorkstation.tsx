@@ -563,7 +563,13 @@ export function AgentDeveloperWorkstation({
       setVisits((prev) =>
         prev.map((v) =>
           v.id === outcomeModalVisit.id
-            ? { ...v, status: "completed", outcome: outcomeVal, outcome_notes: outcomeNotes }
+            ? {
+                ...v,
+                status: "completed",
+                outcome: outcomeVal,
+                outcome_note: outcomeNotes,
+                outcome_notes: outcomeNotes,
+              }
             : v
         )
       );

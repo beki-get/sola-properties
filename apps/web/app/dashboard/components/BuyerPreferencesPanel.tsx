@@ -60,12 +60,12 @@ export function BuyerPreferencesPanel() {
         if (prefRes.ok && prefRes.data) {
           const prefs = (prefRes.data.preferences || prefRes.data.data || prefRes.data) as any;
           if (prefs && typeof prefs === "object") {
-            if (prefs.budget_min != null) setBudgetMin(String(prefs.budget_min));
-            if (prefs.budget_max != null) setBudgetMax(String(prefs.budget_max));
+            if (prefs.budget_min != null) setBudgetMin(String(Number(prefs.budget_min)));
+            if (prefs.budget_max != null) setBudgetMax(String(Number(prefs.budget_max)));
             if (Array.isArray(prefs.category_ids)) setCategoryIds(prefs.category_ids);
             if (Array.isArray(prefs.location_ids)) setLocationIds(prefs.location_ids);
             if (Array.isArray(prefs.features)) setFeatures(prefs.features);
-            if (prefs.min_size_sqm != null) setMinSizeSqm(String(prefs.min_size_sqm));
+            if (prefs.min_size_sqm != null) setMinSizeSqm(String(Number(prefs.min_size_sqm)));
             if (prefs.min_bedrooms != null) setMinBedrooms(String(prefs.min_bedrooms));
             if (prefs.payment_preference) setPaymentPreference(prefs.payment_preference);
           }

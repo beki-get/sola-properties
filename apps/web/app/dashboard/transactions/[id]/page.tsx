@@ -86,7 +86,7 @@ export default function TransactionClosingRoomPage() {
         setDocs(docRes.data.documents || docRes.data.data || []);
       }
       if (dispRes.ok && dispRes.data) {
-        setDisputes(dispRes.data.disputes || dispRes.data.data || []);
+        setDisputes(dispRes.data.items || dispRes.data.disputes || dispRes.data.data || []);
       }
     } finally {
       setLoading(false);
