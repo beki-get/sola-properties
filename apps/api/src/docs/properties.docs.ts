@@ -273,6 +273,32 @@ export const propertyPaths = {
       },
     },
   },
+  "/api/v1/properties/{propertyId}/pricing": {
+    patch: {
+      tags: ["Properties"],
+      summary: "Update price for an active owner property",
+      operationId: "updatePropertyPricing",
+      security: [{ AccessToken: [] }],
+      parameters: [
+        {
+          name: "propertyId",
+          in: "path",
+          required: true,
+          schema: { type: "string", format: "uuid" },
+        },
+      ],
+      requestBody: jsonBody("UpdatePropertyPricingRequest"),
+      responses: {
+        "200": jsonResponse("Property price updated", "PropertyResponse"),
+        "400": error("Invalid property ID or price"),
+        "401": error("Authentication is required"),
+        "403": error("An approved agent or developer account is required"),
+        "404": error("Property not found"),
+        "409": error("Price can only be updated for active listings"),
+        "500": error("Unexpected server error"),
+      },
+    },
+  },
   "/api/v1/properties/{propertyId}/status": {
     patch: {
       tags: ["Properties"],
@@ -630,6 +656,51 @@ export const propertyPaths = {
       },
     },
   },
+  "/api/v1/developer/authorizations": {
+    get: {
+      tags: ["Property Authorization"],
+      summary: "List all agent authorizations granted by the developer",
+      description:
+        "Returns active or revoked agent authorizations across all properties owned by the authenticated developer.",
+      security: [{ AccessToken: [] }],
+      parameters: [
+        {
+          name: "page",
+          in: "query",
+          required: false,
+          schema: { type: "integer", minimum: 1 },
+        },
+        {
+          name: "limit",
+          in: "query",
+          required: false,
+          schema: { type: "integer", minimum: 1, maximum: 100 },
+        },
+        {
+          name: "search",
+          in: "query",
+          required: false,
+          schema: { type: "string", maxLength: 100 },
+        },
+        {
+          name: "status",
+          in: "query",
+          required: false,
+          schema: { type: "string", enum: ["active", "revoked"] },
+        },
+      ],
+      responses: {
+        "200": jsonResponse(
+          "Developer authorizations retrieved successfully.",
+          "DeveloperAuthorizationsResponse",
+        ),
+        "400": error("Invalid query parameters."),
+        "401": error("Authentication required."),
+        "403": error("Developer role or approved account required."),
+        "500": error("Internal server error."),
+      },
+    },
+  },
   "/api/v1/agent/authorized-properties": {
     get: {
       tags: ["Property Authorization"],
@@ -678,6 +749,65 @@ export const propertyPaths = {
         "401": error("Authentication required."),
         "403": error("Agent role or approved account required."),
         "500": error("Internal server error."),
+      },
+    },
+  },
+  "/api/v1/admin/properties/all": {
+    get: {
+      tags: ["Properties"],
+      summary: "List all properties across all statuses for admin",
+      security: [{ AccessToken: [] }],
+      parameters: [
+        { name: "q", in: "query", required: false, schema: { type: "string", maxLength: 100 } },
+        {
+          name: "status",
+          in: "query",
+          required: false,
+          schema: {
+            type: "string",
+            enum: ["draft", "pending_approval", "active", "inactive", "sold", "rejected"],
+          },
+        },
+        { name: "dateFrom", in: "query", required: false, schema: { type: "string", format: "date" } },
+        { name: "dateTo", in: "query", required: false, schema: { type: "string", format: "date" } },
+        { name: "page", in: "query", required: false, schema: { type: "integer", minimum: 1, default: 1 } },
+        { name: "limit", in: "query", required: false, schema: { type: "integer", minimum: 1, maximum: 100, default: 20 } },
+      ],
+      responses: {
+        "200": jsonResponse("All properties retrieved successfully.", "MyPropertyListResponse"),
+        "400": error("Invalid property filters."),
+        "401": error("Authentication is required."),
+        "403": error("Admin role is required."),
+      },
+    },
+  },
+  "/api/v1/admin/properties/all/export": {
+    get: {
+      tags: ["Properties"],
+      summary: "Export all properties as CSV for admin",
+      security: [{ AccessToken: [] }],
+      parameters: [
+        { name: "q", in: "query", required: false, schema: { type: "string", maxLength: 100 } },
+        {
+          name: "status",
+          in: "query",
+          required: false,
+          schema: {
+            type: "string",
+            enum: ["draft", "pending_approval", "active", "inactive", "sold", "rejected"],
+          },
+        },
+        { name: "dateFrom", in: "query", required: false, schema: { type: "string", format: "date" } },
+        { name: "dateTo", in: "query", required: false, schema: { type: "string", format: "date" } },
+      ],
+      responses: {
+        "200": {
+          description: "CSV export generated successfully.",
+          content: { "text/csv": { schema: { type: "string" } } },
+        },
+        "400": error("Invalid property filters."),
+        "401": error("Authentication is required."),
+        "403": error("Admin role is required."),
       },
     },
   },
@@ -961,6 +1091,14 @@ export const propertySchemas = {
     required: ["status"],
     properties: {
       status: { type: "string", enum: ["inactive", "sold"] },
+    },
+  },
+  UpdatePropertyPricingRequest: {
+    type: "object",
+    additionalProperties: false,
+    required: ["price"],
+    properties: {
+      price: { type: "number", exclusiveMinimum: 0 },
     },
   },
   MyPropertyListResponse: {
@@ -1269,6 +1407,32 @@ export const propertySchemas = {
       items: {
         type: "array",
         items: { $ref: "#/components/schemas/AuthorizedProperty" },
+      },
+      pagination: { $ref: "#/components/schemas/Pagination" },
+    },
+  },
+
+  DeveloperAuthorizationsResponse: {
+    type: "object",
+    required: ["items", "pagination"],
+    properties: {
+      items: {
+        type: "array",
+        items: {
+          type: "object",
+          properties: {
+            id: { type: "string", format: "uuid" },
+            property_id: { type: "string", format: "uuid" },
+            agent_id: { type: "string", format: "uuid" },
+            status: { type: "string", enum: ["active", "revoked"] },
+            authorized_at: { type: "string", format: "date-time" },
+            property_title: { type: "string" },
+            price: { type: "number", nullable: true },
+            agent_name: { type: "string" },
+            agent_email: { type: "string" },
+            agency_name: { type: "string", nullable: true },
+          },
+        },
       },
       pagination: { $ref: "#/components/schemas/Pagination" },
     },

@@ -86,6 +86,20 @@ export const authPaths = {
         "403": error("Email verification or an active account is required"),
       },
     },
+    patch: {
+      tags: ["Authentication"],
+      summary: "Update the authenticated user profile details",
+      operationId: "updateCurrentUser",
+      security: [{ AccessToken: [] }],
+      requestBody: jsonBody("UpdateProfileRequest"),
+      responses: {
+        "200": jsonResponse("Profile updated", "CurrentUserResponse"),
+        "400": error("Invalid profile update payload"),
+        "401": error("Access token is missing, invalid, or expired"),
+        "403": error("Account is not active"),
+        "409": error("Email address is already registered"),
+      },
+    },
   },
   "/api/v1/auth/refresh": {
     post: {
@@ -165,6 +179,14 @@ export const authPaths = {
 } as const;
 
 export const authSchemas = {
+  UpdateProfileRequest: {
+    type: "object",
+    additionalProperties: false,
+    properties: {
+      fullName: { type: "string", minLength: 2, maxLength: 150 },
+      email: { type: "string", format: "email", maxLength: 255 },
+    },
+  },
   RegisterRequest: {
     type: "object",
     additionalProperties: false,
