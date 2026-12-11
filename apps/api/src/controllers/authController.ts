@@ -16,19 +16,21 @@ import {
 
 const REFRESH_COOKIE_NAME = "sola_refresh_token";
 
-const refreshCookieOptions = {
-  httpOnly: true,
-  secure: process.env.NODE_ENV === "production",
-  sameSite: "lax" as const,
-  path: "/api/v1/auth",
-  maxAge: 7 * 24 * 60 * 60 * 1000,
-};
+const isProduction = process.env.NODE_ENV === "production";
+const useCrossSiteCookie =
+  process.env.COOKIE_SAME_SITE === "none" ||
+  (isProduction && process.env.COOKIE_SAME_SITE !== "lax");
 
 const clearRefreshCookieOptions = {
   httpOnly: true,
-  secure: process.env.NODE_ENV === "production",
-  sameSite: "lax" as const,
+  secure: isProduction || useCrossSiteCookie,
+  sameSite: (useCrossSiteCookie ? "none" : "lax") as "none" | "lax",
   path: "/api/v1/auth",
+};
+
+const refreshCookieOptions = {
+  ...clearRefreshCookieOptions,
+  maxAge: 7 * 24 * 60 * 60 * 1000,
 };
 
 function getRefreshCookie(req: Request): string | undefined {

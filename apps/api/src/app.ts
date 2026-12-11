@@ -31,13 +31,43 @@ import adminRoutes from "./routes/adminRoutes";
 
 const app = express();
 
-const CLIENT_URL = process.env.CLIENT_URL || "http://localhost:3000";
+const normalizeOrigin = (value: string) => value.trim().replace(/\/+$/, "");
+
+const configuredOrigins = new Set(
+  [
+    process.env.CLIENT_URL || "http://localhost:3000",
+    ...(process.env.CORS_ORIGINS ? process.env.CORS_ORIGINS.split(",") : []),
+    "https://sola-properties.vercel.app",
+    "https://sola-properties-pasegid-7830s-projects.vercel.app",
+  ]
+    .map(normalizeOrigin)
+    .filter(Boolean),
+);
+
+const vercelPreviewOriginPattern =
+  /^https:\/\/sola-properties-[a-z0-9-]+-pasegid-7830s-projects\.vercel\.app$/;
 
 app.use(requestLogger);
 
 app.use(
   cors({
-    origin: CLIENT_URL,
+    origin(origin, callback) {
+      if (!origin) {
+        callback(null, true);
+        return;
+      }
+
+      const normalized = normalizeOrigin(origin);
+      if (
+        configuredOrigins.has(normalized) ||
+        vercelPreviewOriginPattern.test(normalized)
+      ) {
+        callback(null, true);
+        return;
+      }
+
+      callback(new Error(`Origin ${origin} not allowed by CORS`));
+    },
     credentials: true,
   }),
 );
